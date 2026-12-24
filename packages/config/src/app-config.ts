@@ -1,0 +1,51 @@
+// Placeholder prices and business rules, for display only (AC-10). The backend
+// owns the real values. Sources are noted beside each group.
+
+type RepyxPlan = {
+  id: string;
+  name: string;
+  pricePerLocation: number;
+  isStartingPrice?: boolean;
+  minLocations?: number;
+  maxLocations?: number;
+};
+
+export const appConfig = {
+  /**
+   * Repyx site lineup (ADR FLE-02), in US dollars per location per month.
+   * The Figma files still draw an older lineup. Do not copy prices from them.
+   */
+  repyxPlans: [
+    { id: "free", name: "Free", pricePerLocation: 0, maxLocations: 1 },
+    { id: "base", name: "Base", pricePerLocation: 79 },
+    { id: "pro", name: "Pro", pricePerLocation: 200 },
+    {
+      id: "scale",
+      name: "Scale",
+      pricePerLocation: 240,
+      /** Show as "from $240". */
+      isStartingPrice: true,
+      minLocations: 4,
+    },
+  ] satisfies RepyxPlan[],
+  /** Account file, Change plan dialog 10:792. Not confirmed for the new lineup. */
+  yearlyMonthsFree: 2,
+
+  /** HQ file, Billing rules 44:771. */
+  billing: {
+    retryDaysAfterDecline: [3, 7],
+    gracePeriodDays: 14,
+    reopenClosedAccountDays: 30,
+    dataKeptAfterCancelDays: 90,
+    priceChangeNoticeDays: 30,
+  },
+
+  trial: {
+    lengthDays: 14,
+    viewOnlyYearsBeforeClose: 2,
+  },
+
+  /** Internal handoff doc, sections 1.4 and 6. */
+  support: { startWithinHours: 4, closeWithinDays: 2 },
+  activityLogYears: 2,
+} as const;

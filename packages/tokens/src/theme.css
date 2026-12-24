@@ -1,0 +1,5 @@
+/* Linnium tokens as Tailwind v4 @theme CSS (F-01). Colors, type and radius
+   arrive in Phase 1 from docs/design-handoff-internal.md section 5. */
+@theme {
+  --spacing: 4px;
+}

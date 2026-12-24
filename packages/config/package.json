@@ -1,0 +1,23 @@
+{
+  "name": "@linnium/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./app-config": "./src/app-config.ts",
+    "./deploy-guard": "./src/deploy-guard.ts",
+    "./urls": "./src/urls.ts",
+    "./eslint": "./eslint.mjs",
+    "./tsconfig/*": "./tsconfig/*"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-next": "catalog:",
+    "typescript": "catalog:"
+  }
+}

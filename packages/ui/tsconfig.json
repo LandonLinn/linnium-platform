@@ -1,0 +1,4 @@
+{
+  "extends": "@linnium/config/tsconfig/base.json",
+  "include": ["src"]
+}

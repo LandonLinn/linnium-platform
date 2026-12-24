@@ -1,0 +1,14 @@
+node_modules
+.next
+.turbo
+out
+next-env.d.ts
+*.tsbuildinfo
+
+# env files: only .env.example is committed
+.env*
+!.env.example
+
+.vercel
+.DS_Store
+*.log
