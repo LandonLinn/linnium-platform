@@ -1,6 +1,6 @@
 "use client";
 
-import type { BusinessDetails } from "@linnium/api-client/account";
+import { uploadLogo, type BusinessDetails } from "@linnium/api-client/account";
 import {
   Badge,
   Button,
@@ -8,22 +8,30 @@ import {
   KeyValueList,
   KeyValueRow,
   TextButton,
+  useToast,
 } from "@linnium/ui";
 import { FileText } from "lucide-react";
-import type { ReactNode } from "react";
+import Link from "next/link";
+import { useRef, type ReactNode } from "react";
 import { useBusiness } from "@/components/business-provider";
+import {
+  useOpenDialog,
+  type DialogRequest,
+} from "@/components/dialogs/provider";
 import { Page } from "@/components/page";
 import { Async, Facts, RowsSkeleton, Section } from "@/components/section";
 import { BusinessTile } from "@/components/shell/business-switcher";
 import { appConfig } from "@linnium/config/app-config";
-import { useDetails } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
+import { logoProblem, readAsDataUrl } from "@/lib/logo";
+import { keys, useDetails, useInvoices } from "@/lib/queries";
+import { useSaveFailed } from "@/lib/save-failed";
+import { addressLine, zoneName } from "@/lib/us";
 import { useDesktop } from "@/lib/use-desktop";
+import { useSave } from "@/lib/use-save";
 
 export function BusinessPage() {
   const { business, can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
   const query = useDetails();
   return (
     <Page
@@ -33,14 +41,7 @@ export function BusinessPage() {
           ? `Who ${business.name} is. Used on invoices, receipts and anywhere Linnium shows your business.`
           : "Used on invoices, receipts and anywhere Linnium shows your business."
       }
-      actions={
-        can("billing.view") && (
-          <Button variant="secondary" onClick={todo("Preview an invoice")}>
-            <FileText aria-hidden />
-            Preview an invoice
-          </Button>
-        )
-      }
+      actions={can("billing.view") && <PreviewInvoice />}
       note="Changes to business details are listed in Activity, with who made them."
     >
       <Async
@@ -72,25 +73,92 @@ export function BusinessPage() {
   );
 }
 
+/** Opens the newest invoice. Shows nothing until there is one. */
+function PreviewInvoice() {
+  const latest = useInvoices({ limit: 1 }).data?.invoices[0];
+  if (!latest) return null;
+  return (
+    <Button asChild variant="secondary">
+      <Link href={`/billing/invoices/${encodeURIComponent(latest.id)}`}>
+        <FileText aria-hidden />
+        Preview an invoice
+      </Link>
+    </Button>
+  );
+}
+
 const missing = (value: string | null) =>
   value ?? <span className="text-text-secondary">Not added</span>;
 
-function useEdit(what: string): ReactNode {
+function useEdit(what: string, request: DialogRequest): ReactNode {
   const { can } = useBusiness();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const allowed =
+    can("business.manage") ||
+    (request.name === "billing-details" && can("billing.manage"));
   return (
-    can("business.manage") && (
-      <TextButton onClick={todo(`Edit ${what}`)}>
+    allowed && (
+      <TextButton onClick={() => openDialog(request)}>
         Edit<span className="sr-only"> {what}</span>
       </TextButton>
     )
   );
 }
 
+function LogoUpload() {
+  const input = useRef<HTMLInputElement>(null);
+  const toast = useToast();
+  const saveFailed = useSaveFailed();
+  const save = useSave({ save: uploadLogo, into: keys.details });
+  const upload = (image: string) =>
+    save.mutate(image, {
+      onError: () => saveFailed("the logo", () => upload(image)),
+      onSuccess: () =>
+        // TODO(copy): no toast is drawn for this.
+        toast({ title: "Logo updated", detail: "Logged in Activity." }),
+    });
+
+  async function pick(file: File) {
+    const problem = await logoProblem(file);
+    if (problem) {
+      toast({
+        tone: "error",
+        title: "Couldn’t use that logo",
+        detail: problem,
+      });
+      return;
+    }
+    upload(await readAsDataUrl(file));
+  }
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/svg+xml"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          // Lets the same file be picked again after a problem.
+          event.target.value = "";
+          if (file) void pick(file);
+        }}
+      />
+      <Button
+        size="small"
+        variant="secondary"
+        disabled={save.isPending}
+        onClick={() => input.current?.click()}
+      >
+        Upload<span className="sr-only"> a logo</span>
+      </Button>
+    </>
+  );
+}
+
 function Profile({ details }: { details: BusinessDetails }) {
   const desktop = useDesktop();
-  const todo = useTodo();
-  const edit = useEdit("business profile");
+  const edit = useEdit("business profile", { name: "profile" });
   return (
     <Section
       title="Business profile"
@@ -124,15 +192,7 @@ function Profile({ details }: { details: BusinessDetails }) {
               : "PNG or SVG, at least 256px."}
           </p>
         </div>
-        {edit && (
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={todo("Upload logo")}
-          >
-            Upload
-          </Button>
-        )}
+        {edit && <LogoUpload />}
       </div>
       <KeyValueList>
         <KeyValueRow label="Business name">{details.name}</KeyValueRow>
@@ -149,8 +209,8 @@ function Profile({ details }: { details: BusinessDetails }) {
 
 function BillingAndTax({ details: { billing } }: { details: BusinessDetails }) {
   const desktop = useDesktop();
-  const todo = useTodo();
-  const edit = useEdit("billing and tax");
+  const openDialog = useOpenDialog();
+  const edit = useEdit("billing and tax", { name: "billing-details" });
   return (
     <Section
       title="Billing and tax"
@@ -163,7 +223,9 @@ function BillingAndTax({ details: { billing } }: { details: BusinessDetails }) {
     >
       <KeyValueList>
         <KeyValueRow label="Legal name">{billing.legalName}</KeyValueRow>
-        <KeyValueRow label="Billing address">{billing.address}</KeyValueRow>
+        <KeyValueRow label="Billing address">
+          {addressLine(billing)}
+        </KeyValueRow>
         <KeyValueRow label="Billing contact">{billing.contactName}</KeyValueRow>
         <KeyValueRow label="Invoice email">{billing.invoiceEmail}</KeyValueRow>
         <KeyValueRow
@@ -171,7 +233,11 @@ function BillingAndTax({ details: { billing } }: { details: BusinessDetails }) {
           action={
             edit &&
             !billing.taxId && (
-              <TextButton onClick={todo("Add tax ID")}>
+              <TextButton
+                onClick={() =>
+                  openDialog({ name: "billing-details", focus: "taxId" })
+                }
+              >
                 {desktop ? "Add tax ID" : "Add"}
               </TextButton>
             )
@@ -187,7 +253,7 @@ function BillingAndTax({ details: { billing } }: { details: BusinessDetails }) {
 function Region({ details: { region } }: { details: BusinessDetails }) {
   const { me } = useBusiness();
   const desktop = useDesktop();
-  const edit = useEdit("region and format");
+  const edit = useEdit("region and format", { name: "region" });
   const part = (options: Intl.DateTimeFormatOptions, locale = "en-US") =>
     new Intl.DateTimeFormat(locale, {
       timeZone: region.timeZone,
@@ -205,7 +271,7 @@ function Region({ details: { region } }: { details: BusinessDetails }) {
     region.currency,
   );
   const rows: [string, string, string][] = [
-    ["Time zone", region.timeZoneName, `${region.city}, ${offset}`],
+    ["Time zone", zoneName(region.timeZone), `${region.city}, ${offset}`],
     [
       "Currency",
       // "US Dollar" in sentence case.
@@ -243,7 +309,7 @@ function Region({ details: { region } }: { details: BusinessDetails }) {
 
 function Ownership() {
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const days = appConfig.billing.reopenClosedAccountDays;
   const rowClass =
     "flex flex-1 flex-col gap-3 border-t border-border px-3.5 py-4 first:border-t-0 lg:flex-row lg:items-center lg:gap-5 lg:px-5";
@@ -268,7 +334,7 @@ function Ownership() {
         <Button
           size={desktop ? "small" : "default"}
           variant="secondary"
-          onClick={todo("Transfer ownership")}
+          onClick={() => openDialog({ name: "transfer" })}
         >
           Transfer ownership
         </Button>
@@ -288,7 +354,7 @@ function Ownership() {
           size={desktop ? "small" : "default"}
           variant="secondary"
           className="border-error text-error"
-          onClick={todo("Close account")}
+          onClick={() => openDialog({ name: "close-account" })}
         >
           Close account
         </Button>

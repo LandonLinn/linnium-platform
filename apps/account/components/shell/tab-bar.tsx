@@ -25,7 +25,7 @@ import { useBusiness } from "@/components/business-provider";
 import { ExternalLink } from "@/components/external";
 import { links } from "@/lib/links";
 import { MenuRow } from "./menu-row";
-import { isCurrent, moreGroups, tabs } from "./nav";
+import { isCurrent, mobileNav, type NavItem } from "./nav";
 import { useSignOut } from "./sign-out";
 import type { MenuState } from "./top-bar";
 
@@ -55,6 +55,7 @@ const tabTone = (current: boolean) =>
 /** Mobile / Tab bar, with the More sheet. */
 export function TabBar({ state }: { state: MenuState }) {
   const pathname = usePathname();
+  const { tabs, more } = mobileNav(useBusiness().canSee);
   const inMore = !tabs.some(({ href }) => isCurrent(href, pathname));
   return (
     <nav
@@ -84,7 +85,7 @@ export function TabBar({ state }: { state: MenuState }) {
             <DialogTrigger className={cn(tabClass, tabTone(inMore))}>
               <TabContent icon={Ellipsis} label="More" current={inMore} />
             </DialogTrigger>
-            <MoreSheet pathname={pathname} />
+            <MoreSheet pathname={pathname} groups={more} />
           </Dialog>
         </li>
       </ul>
@@ -109,7 +110,13 @@ function MoreGroup({
 
 const trailing = "size-5 shrink-0 text-text-secondary";
 
-function MoreSheet({ pathname }: { pathname: string }) {
+function MoreSheet({
+  pathname,
+  groups,
+}: {
+  pathname: string;
+  groups: { label: string; items: NavItem[] }[];
+}) {
   const { me, business } = useBusiness();
   const { signOut, pending } = useSignOut();
   return (
@@ -125,7 +132,7 @@ function MoreSheet({ pathname }: { pathname: string }) {
             </p>
           </div>
         </div>
-        {moreGroups.map((group) => (
+        {groups.map((group) => (
           <MoreGroup key={group.label} label={group.label}>
             {group.items.map((item) => {
               const current = isCurrent(item.href, pathname);

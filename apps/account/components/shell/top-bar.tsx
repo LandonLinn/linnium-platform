@@ -13,7 +13,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useBusiness } from "@/components/business-provider";
-import { useNotifications } from "@/lib/queries";
+import { useInvoice, useNotifications } from "@/lib/queries";
 import {
   BusinessSwitcherContent,
   BusinessTile,
@@ -142,11 +142,30 @@ function BarActions({ state, dark }: { state: MenuState; dark: boolean }) {
   );
 }
 
+function InvoiceCrumb({ id }: { id: string }) {
+  const { canSee } = useBusiness();
+  const { data } = useInvoice(decodeURIComponent(id), canSee("/billing"));
+  return (
+    <li
+      aria-current="page"
+      className="font-medium whitespace-nowrap text-text-primary"
+    >
+      {data?.number ?? "Invoice"}
+    </li>
+  );
+}
+
 /** Desktop. The account home page is called Overview in the breadcrumb. */
 export function TopBar({ state }: { state: MenuState }) {
   const { business } = useBusiness();
   const pathname = usePathname();
   const page = pages.find(({ href }) => isCurrent(href, pathname));
+  const invoiceId = /^\/billing\/invoices\/([^/]+)$/.exec(pathname)?.[1];
+  const slash = (
+    <li aria-hidden className="text-text-secondary">
+      /
+    </li>
+  );
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface-card pr-6 pl-8">
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -161,15 +180,25 @@ export function TopBar({ state }: { state: MenuState }) {
           </li>
           {page && (
             <>
-              <li aria-hidden className="text-text-secondary">
-                /
-              </li>
+              {slash}
               <li
-                aria-current="page"
+                aria-current={invoiceId ? undefined : "page"}
                 className="font-medium whitespace-nowrap text-text-primary"
               >
-                {page.label}
+                {invoiceId ? (
+                  <Link href={page.href} className="rounded-xs hover:underline">
+                    {page.label}
+                  </Link>
+                ) : (
+                  page.label
+                )}
               </li>
+            </>
+          )}
+          {invoiceId && (
+            <>
+              {slash}
+              <InvoiceCrumb id={invoiceId} />
             </>
           )}
         </ol>

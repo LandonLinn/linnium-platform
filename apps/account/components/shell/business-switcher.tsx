@@ -1,16 +1,19 @@
 "use client";
 
+import type { Business } from "@linnium/api-client/account";
 import { cn, initialsOf, PopoverClose, PopoverContent } from "@linnium/ui";
 import { Check, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useBusiness } from "@/components/business-provider";
+import { canSeePage } from "@/lib/access";
 import { plural } from "@/lib/format";
 import { MenuRow } from "./menu-row";
 
-export const describeBusiness = (business: {
-  roleName: string;
-  locationCount: number;
-}) => `${business.roleName} · ${plural(business.locationCount, "location")}`;
+/** "Owner · 2 locations". Roles that cannot see locations get the role alone. */
+export const describeBusiness = (business: Business) =>
+  canSeePage("/locations", business.permissions)
+    ? `${business.roleName} · ${plural(business.locationCount, "location")}`
+    : business.roleName;
 
 export function BusinessTile({
   name,
@@ -38,7 +41,7 @@ export function BusinessSwitcherContent({
 }: {
   align?: "start" | "center";
 }) {
-  const { me, business, select } = useBusiness();
+  const { me, business, canSee, select } = useBusiness();
   return (
     <PopoverContent label="Your businesses" align={align} className="w-75">
       <div className="overflow-y-auto">
@@ -83,13 +86,15 @@ export function BusinessSwitcherContent({
             );
           })}
         </ul>
-        <div className="border-t border-border py-1.5">
-          <PopoverClose asChild>
-            <MenuRow icon={SlidersHorizontal} asChild>
-              <Link href="/business">Business details</Link>
-            </MenuRow>
-          </PopoverClose>
-        </div>
+        {canSee("/business") && (
+          <div className="border-t border-border py-1.5">
+            <PopoverClose asChild>
+              <MenuRow icon={SlidersHorizontal} asChild>
+                <Link href="/business">Business details</Link>
+              </MenuRow>
+            </PopoverClose>
+          </div>
+        )}
       </div>
     </PopoverContent>
   );

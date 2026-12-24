@@ -30,8 +30,10 @@ const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
  * a site key is set. A token works once, so change `key` after a failed try.
  */
 export function Turnstile({
+  theme = "dark",
   onToken,
 }: {
+  theme?: "dark" | "light";
   onToken: (token: string | undefined) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -42,13 +44,13 @@ export function Turnstile({
     if (!siteKey || !ready || !api || !box.current) return;
     const id = api.render(box.current, {
       sitekey: siteKey,
-      theme: "dark",
+      theme,
       appearance: "interaction-only",
       callback: onToken,
       "expired-callback": () => onToken(undefined),
     });
     return () => api.remove(id);
-  }, [ready, onToken]);
+  }, [ready, theme, onToken]);
 
   if (!siteKey) return null;
   return (

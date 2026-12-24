@@ -6,10 +6,14 @@ const notReady = {
   systemStatus: null as string | null,
   whatsNew: null as string | null,
   aboutRoles: null as string | null,
+  /** Changing your own email, password, two-step and passkeys. */
+  signInSettings: null as string | null,
+  exportData: null as string | null,
 };
 
 export const links = {
   ...notReady,
+  account: urls.account,
   repyx: urls.repyxApp,
   helpCenter: urls.help,
   privacy: siteUrl("/legal/privacy"),

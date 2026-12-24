@@ -3,6 +3,10 @@ import { Overview } from "./overview";
 
 export const metadata: Metadata = { title: "Overview" };
 
-export default function Page() {
-  return <Overview />;
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ welcome?: string | string[] }>;
+}) {
+  return <Overview welcome={"welcome" in (await searchParams)} />;
 }

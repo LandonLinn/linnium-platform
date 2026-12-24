@@ -2,8 +2,10 @@
 
 import {
   signInLogUrl,
+  signOutSession,
   updateSecurityRules,
   type Security,
+  type SecurityRuleChanges,
   type SecurityRules,
 } from "@linnium/api-client/account";
 import { appConfig } from "@linnium/config/app-config";
@@ -21,6 +23,7 @@ import {
   TableHeader,
   TableRow,
   TextButton,
+  useToast,
   type BadgeTone,
 } from "@linnium/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -34,6 +37,8 @@ import {
 } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useBusiness } from "@/components/business-provider";
+import { useOpenDialog } from "@/components/dialogs/provider";
+import { ExternalLink } from "@/components/external";
 import { Page } from "@/components/page";
 import {
   Async,
@@ -44,10 +49,11 @@ import {
   SectionLink,
 } from "@/components/section";
 import { endSentence, plural } from "@/lib/format";
+import { links } from "@/lib/links";
 import { keys, useSecurity } from "@/lib/queries";
 import { useSaveFailed } from "@/lib/save-failed";
-import { useTodo } from "@/lib/todo";
 import { useDesktop } from "@/lib/use-desktop";
+import { useSave } from "@/lib/use-save";
 
 export function SecurityPage() {
   const { business, can } = useBusiness();
@@ -208,18 +214,20 @@ function SettingRow({
 function YourSignIn({ me }: { me: Security["me"] }) {
   const { me: person, dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
 
-  // On a phone the whole row is the button, so the chevron names the action.
-  const action = (label: string, what: string) => (
-    <TextButton
-      onClick={todo(what)}
-      aria-label={desktop ? undefined : what}
-      className="shrink-0"
-    >
-      {desktop ? label : <ChevronRight aria-hidden />}
-    </TextButton>
-  );
+  // These screens are not designed yet, so the buttons stay hidden until
+  // there is somewhere to go (docs/open-items.md).
+  const action = (label: string, what: string) =>
+    links.signInSettings && (
+      <TextButton asChild className="shrink-0">
+        <ExternalLink
+          href={links.signInSettings}
+          aria-label={desktop ? undefined : what}
+        >
+          {desktop ? label : <ChevronRight aria-hidden />}
+        </ExternalLink>
+      </TextButton>
+    );
   return (
     <Section
       title="Your sign-in"
@@ -283,7 +291,7 @@ function withCurrent(choices: readonly number[], current: number | null) {
 function Rules({ data }: { data: Security }) {
   const { business, can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const queryClient = useQueryClient();
   const saveFailed = useSaveFailed();
   const id = useId();
@@ -294,16 +302,17 @@ function Rules({ data }: { data: Security }) {
     queryClient.setQueryData<Security>(key, (old) => old && { ...old, rules });
 
   const save = useMutation({
-    mutationFn: ({
-      changes,
-    }: {
-      changes: Partial<SecurityRules>;
-      what: string;
-    }) => updateSecurityRules(business.id, changes),
+    mutationFn: ({ changes }: { changes: SecurityRuleChanges; what: string }) =>
+      updateSecurityRules(business.id, changes),
     onMutate: async ({ changes }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const before = data.rules;
-      setRules({ ...before, ...changes });
+      const next: SecurityRules & SecurityRuleChanges = {
+        ...before,
+        ...changes,
+      };
+      delete next.emailMissing;
+      setRules(next);
       return before;
     },
     onSuccess: setRules,
@@ -314,7 +323,9 @@ function Rules({ data }: { data: Security }) {
   });
   const { rules, twoStepCoverage: coverage } = data;
   const missing = coverage.missing.length;
-  const names = new Intl.ListFormat("en-US").format(coverage.missing);
+  const names = new Intl.ListFormat("en-US").format(
+    coverage.missing.map(({ name }) => name),
+  );
 
   return (
     <Section
@@ -340,8 +351,15 @@ function Rules({ data }: { data: Security }) {
         <Switch
           aria-labelledby={`${id}-two-step`}
           checked={rules.requireTwoStep}
-          disabled={locked}
-          onCheckedChange={todo("Require two-step verification")}
+          disabled={locked || save.isPending}
+          onCheckedChange={(on) =>
+            on
+              ? openDialog({ name: "require-two-step" })
+              : save.mutate({
+                  changes: { requireTwoStep: false },
+                  what: "the two-step rule",
+                })
+          }
         />
       </SettingRow>
       <SettingRow
@@ -430,8 +448,22 @@ const deviceIcons: Record<
 function Sessions({ sessions }: { sessions: Security["sessions"] }) {
   const { dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const toast = useToast();
+  const saveFailed = useSaveFailed();
+  const end = useSave({ save: signOutSession, into: keys.security });
+  const endSession = (session: Security["sessions"][number]) =>
+    end.mutate(session.id, {
+      onError: () => saveFailed("the change", () => endSession(session)),
+      onSuccess: () =>
+        // TODO(copy): no toast is drawn for this.
+        toast({
+          title: `${session.device} is signed out`,
+          detail: "Logged in Activity.",
+        }),
+    });
   const what = "Sign out all other sessions";
+  const askOthers = () => openDialog({ name: "sign-out-others" });
   const several = sessions.length > 1;
   const active = (at: string | null) =>
     at ? (
@@ -452,7 +484,8 @@ function Sessions({ sessions }: { sessions: Security["sessions"] }) {
       <Button
         size="small"
         variant="ghost"
-        onClick={todo("Sign out this device")}
+        disabled={end.isPending}
+        onClick={() => endSession(session)}
       >
         Sign out
         <span className="sr-only">
@@ -472,13 +505,13 @@ function Sessions({ sessions }: { sessions: Security["sessions"] }) {
       count={desktop ? sessions.length : undefined}
       action={
         several && (
-          <Button size="small" variant="secondary" onClick={todo(what)}>
+          <Button size="small" variant="secondary" onClick={askOthers}>
             {what}
           </Button>
         )
       }
       mobileAction={
-        several && <TextButton onClick={todo(what)}>Sign out others</TextButton>
+        several && <TextButton onClick={askOthers}>Sign out others</TextButton>
       }
     >
       {desktop ? (

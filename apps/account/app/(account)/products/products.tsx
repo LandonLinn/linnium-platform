@@ -9,9 +9,9 @@ import {
   Badge,
   Button,
   Card,
+  cn,
   Logo,
   RepyxMark,
-  Skeleton,
   Switch,
   TextButton,
 } from "@linnium/ui";
@@ -29,15 +29,13 @@ import {
   SectionLink,
 } from "@/components/section";
 import { SubscriptionBadge } from "@/components/status";
-import { money } from "@/lib/format";
+import { useOpenDialog } from "@/components/dialogs/provider";
+import { useRepyxFacts, type Product } from "@/components/repyx-facts";
 import { hostOf, links } from "@/lib/links";
-import { planCopy, planName } from "@/lib/plan-copy";
+import { planCopy } from "@/lib/plan-copy";
 import { keys, useLocations, useProducts, useTeam } from "@/lib/queries";
 import { useSaveFailed } from "@/lib/save-failed";
-import { useTodo } from "@/lib/todo";
 import { useDesktop } from "@/lib/use-desktop";
-
-type Product = ProductsData["products"][number];
 
 export function Products() {
   const { business } = useBusiness();
@@ -77,10 +75,7 @@ export function Products() {
         {(data) => (
           <>
             {data.products.map((product) => (
-              <RepyxDetails
-                key={product.subscription.product}
-                product={product}
-              />
+              <RepyxDetails key={product.product} product={product} />
             ))}
             <div className="flex flex-col gap-4 lg:flex-row">
               <Updates updates={data.products[0]?.updates ?? []} />
@@ -93,46 +88,23 @@ export function Products() {
   );
 }
 
-function RepyxDetails({
-  product: { subscription, operational },
-}: {
-  product: Product;
-}) {
-  const { can, dates } = useBusiness();
+function RepyxDetails({ product }: { product: Product }) {
+  const { can, canSee } = useBusiness();
   const desktop = useDesktop();
-  const team = useTeam().data;
-  const withAccess = team?.members.filter(({ access }) => access).length;
+  const { plan, locations, access, renews } = useRepyxFacts(product);
+  const { subscription, operational } = product;
+  const badge = (
+    <SubscriptionBadge
+      status={product.status}
+      ending={!!subscription?.endsAt}
+    />
+  );
   const openRepyx = (
     <ExternalLink href={links.repyx}>
       <ArrowUpRight aria-hidden />
       Open Repyx
     </ExternalLink>
   );
-  const plan = {
-    label: "Plan",
-    value: planName(subscription.planId),
-    caption:
-      subscription.interval === "month" ? "Billed monthly" : "Billed yearly",
-  };
-  const locations = {
-    label: "Locations",
-    value: subscription.locationCount,
-    caption: planCopy.locationPrice(subscription),
-  };
-  const access = {
-    label: "People with access",
-    value: team ? (
-      `${withAccess} of ${team.members.length}`
-    ) : (
-      <Skeleton className="my-1.5 w-15" />
-    ),
-    caption: planCopy.access,
-  };
-  const renews = {
-    label: "Renews",
-    value: dates.date(subscription.renewsAt),
-    caption: `${money(subscription.total)} ${desktop ? "per" : "a"} ${subscription.interval}`,
-  };
   return (
     <Card aria-label="Repyx">
       <div className="flex items-center gap-3 bg-repyx-ink px-4 py-3.5 lg:gap-4 lg:px-5 lg:py-4">
@@ -142,7 +114,7 @@ function RepyxDetails({
             <h2 className="text-card-title text-text-on-dark lg:text-section-title">
               Repyx
             </h2>
-            {desktop && <SubscriptionBadge status={subscription.status} />}
+            {desktop && badge}
           </div>
           <p className="truncate text-body-small text-text-on-dark-muted">
             {desktop && <>Gym and studio management &nbsp;·&nbsp; </>}
@@ -154,7 +126,7 @@ function RepyxDetails({
             {openRepyx}
           </Button>
         ) : (
-          <SubscriptionBadge status={subscription.status} />
+          badge
         )}
       </div>
       <Facts
@@ -173,9 +145,9 @@ function RepyxDetails({
           </Button>
         </div>
       )}
-      <div className="grid lg:grid-cols-2">
+      <div className={cn("grid", canSee("/team") && "lg:grid-cols-2")}>
         <LocationsUsing subscription={subscription} />
-        <WhoCanOpen />
+        {canSee("/team") && <WhoCanOpen />}
       </div>
       <div className="flex flex-col gap-2.5 border-t border-border bg-surface-subtle px-3.5 py-3 lg:flex-row lg:items-center lg:px-5">
         {operational !== null && (
@@ -192,7 +164,7 @@ function RepyxDetails({
           </p>
         )}
         <div className="flex items-center gap-4 lg:ml-auto">
-          {can("billing.view") && (
+          {can("billing.manage") && (
             <SectionLink href="/billing" chevron={false}>
               Change plan
             </SectionLink>
@@ -216,7 +188,8 @@ function Half({
   children,
 }: {
   title: string;
-  href: string;
+  /** Left out when this role cannot open the page. */
+  href?: string;
   link: string;
   children: ReactNode;
 }) {
@@ -226,7 +199,7 @@ function Half({
         <h3 className="text-body-small font-medium text-text-primary">
           {title}
         </h3>
-        <SectionLink href={href}>{link}</SectionLink>
+        {href && <SectionLink href={href}>{link}</SectionLink>}
       </div>
       {children}
     </div>
@@ -241,14 +214,14 @@ function LocationsUsing({
 }: {
   subscription: Product["subscription"];
 }) {
-  const { can } = useBusiness();
+  const { can, canSee } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const query = useLocations();
   return (
     <Half
       title="Locations using Repyx"
-      href="/locations"
+      href={canSee("/locations") ? "/locations" : undefined}
       link={desktop ? "Manage locations" : "Manage"}
     >
       <Async
@@ -284,9 +257,9 @@ function LocationsUsing({
                   <Plus aria-hidden className="size-5" />
                 </span>
                 <p className="min-w-0 flex-1 text-body-small text-text-secondary">
-                  {planCopy.addLocation(subscription)}
+                  {subscription && planCopy.addLocation(subscription)}
                 </p>
-                <TextButton onClick={todo("Add location")}>
+                <TextButton onClick={() => openDialog({ name: "location" })}>
                   {desktop ? "Add location" : "Add"}
                 </TextButton>
               </li>
@@ -442,8 +415,9 @@ function MoreFromLinnium({ emailOnLaunch }: { emailOnLaunch: boolean }) {
   });
   return (
     <section
+      id="more"
       aria-labelledby="more-from-linnium"
-      className="flex flex-col gap-3 rounded-lg border border-dashed border-border-strong bg-surface-card p-4 lg:w-145 lg:shrink-0 lg:p-6"
+      className="flex scroll-mt-20 flex-col gap-3 rounded-lg border border-dashed border-border-strong bg-surface-card p-4 lg:w-145 lg:shrink-0 lg:p-6"
     >
       <div className="flex items-center gap-3 lg:flex-col lg:items-start">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-black lg:size-11">

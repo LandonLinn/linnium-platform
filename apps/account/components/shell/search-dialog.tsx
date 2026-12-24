@@ -1,6 +1,6 @@
 "use client";
 
-import { search } from "@linnium/api-client/account";
+import { allInvoicesPdfUrl, search } from "@linnium/api-client/account";
 import { Avatar, cn, Dialog, DialogContent, DialogTitle } from "@linnium/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -18,10 +18,10 @@ import {
   type ReactNode,
 } from "react";
 import { useBusiness } from "@/components/business-provider";
+import { useOpenDialog } from "@/components/dialogs/provider";
 import { InvoiceBadge } from "@/components/status";
 import { money } from "@/lib/format";
 import { keys } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
 import { pages } from "./nav";
 
 type Result = {
@@ -61,8 +61,8 @@ export function SearchDialog({
 
 function SearchPanel({ close }: { close: () => void }) {
   const router = useRouter();
-  const todo = useTodo();
-  const { business, dates, can } = useBusiness();
+  const openDialog = useOpenDialog();
+  const { business, dates, can, canSee } = useBusiness();
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const q = useDeferredValue(text.trim());
@@ -97,6 +97,7 @@ function SearchPanel({ close }: { close: () => void }) {
         const isBilling = page.href === "/billing";
         const isActivity = page.href === "/activity";
         const special = aboutInvoices && (isBilling || isActivity);
+        if (!canSee(page.href)) return [];
         if (!special && !matches(page.label)) return [];
         return [
           {
@@ -128,7 +129,7 @@ function SearchPanel({ close }: { close: () => void }) {
           label: invoice.number,
           detail: `${dates.date(invoice.issuedAt)} · ${money(invoice.amount)}`,
           trailing: <InvoiceBadge status={invoice.status} />,
-          run: go("/billing#invoices"),
+          run: go(`/billing/invoices/${encodeURIComponent(invoice.id)}`),
         }),
       ),
     },
@@ -151,7 +152,9 @@ function SearchPanel({ close }: { close: () => void }) {
                 id: "action-download",
                 icon: <Download aria-hidden className={iconClass} />,
                 label: "Download all invoices",
-                run: act(todo("Download all invoices")),
+                run: act(() =>
+                  window.location.assign(allInvoicesPdfUrl(business.id)),
+                ),
               },
             ]
           : []),
@@ -161,7 +164,7 @@ function SearchPanel({ close }: { close: () => void }) {
                 id: "action-invite",
                 icon: <UserPlus aria-hidden className={iconClass} />,
                 label: "Invite teammate",
-                run: act(todo("Invite teammate")),
+                run: act(() => openDialog({ name: "invite" })),
               },
             ]
           : []),

@@ -10,5 +10,8 @@ export const auth = createAuth({
     "/api/auth",
     ...(process.env.NODE_ENV === "development" ? ["/dev"] : []),
   ],
-  mockName: "Jamie Parker",
+  mockName: (role) =>
+    ({ admin: "Maria Reyes", billing: "Alex Kim", member: "Sam Ortiz" })[
+      role
+    ] ?? "Jamie Parker",
 });

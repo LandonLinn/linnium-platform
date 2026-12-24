@@ -13,6 +13,7 @@ import { Building } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BusinessProvider } from "@/components/business-provider";
 import { useDesktop } from "@/lib/use-desktop";
+import { DialogsProvider } from "@/components/dialogs/provider";
 import { SearchDialog } from "./search-dialog";
 import { Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
@@ -70,7 +71,9 @@ export function Shell({ children }: { children: ReactNode }) {
         </Frame>
       }
     >
-      <SignedIn>{children}</SignedIn>
+      <DialogsProvider>
+        <SignedIn>{children}</SignedIn>
+      </DialogsProvider>
     </BusinessProvider>
   );
 }

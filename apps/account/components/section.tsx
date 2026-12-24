@@ -155,6 +155,8 @@ export type Fact = {
   badge?: ReactNode;
   /** Text such as a card number is smaller than an amount. */
   small?: boolean;
+  /** Money that is past due. */
+  tone?: "error";
 };
 
 const valueSize = {
@@ -197,6 +199,7 @@ export function Facts({
               "text-text-primary",
               valueSize[size],
               fact.small && "text-card-title lg:text-number",
+              fact.tone === "error" && "text-error",
             )}
           >
             {fact.value}

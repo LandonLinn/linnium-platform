@@ -14,6 +14,7 @@ export function Page({
   note,
   noteIcon: NoteIcon = History,
   showStatus = false,
+  back,
   children,
 }: {
   title: ReactNode;
@@ -23,6 +24,8 @@ export function Page({
   note?: ReactNode;
   noteIcon?: LucideIcon;
   showStatus?: boolean;
+  /** Link above the title, on a page inside another page. */
+  back?: ReactNode;
   children: ReactNode;
 }) {
   const desktop = useDesktop();
@@ -53,6 +56,7 @@ export function Page({
     <div className="flex flex-col gap-4 px-4 pt-5 pb-6 lg:gap-5 lg:px-8 lg:pt-7 lg:pb-8">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {back && <div className="flex pb-3">{back}</div>}
           <h1 className="text-page-title text-text-primary">{title}</h1>
           <p className="text-text-secondary max-lg:text-body-small lg:text-body">
             {description}

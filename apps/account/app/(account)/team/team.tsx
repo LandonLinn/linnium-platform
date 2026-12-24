@@ -1,6 +1,9 @@
 "use client";
 
 import {
+  remindTwoStep,
+  resendInvite,
+  revokeInvite,
   rolePermissions,
   type Member,
   type RolePermission,
@@ -8,6 +11,7 @@ import {
   type Team,
 } from "@linnium/api-client/account";
 import {
+  Alert,
   Avatar,
   Badge,
   Button,
@@ -36,6 +40,7 @@ import {
   TableHeader,
   TableRow,
   TextButton,
+  useToast,
 } from "@linnium/ui";
 import {
   Check,
@@ -49,20 +54,23 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { useBusiness } from "@/components/business-provider";
+import { useOpenDialog } from "@/components/dialogs/provider";
+import { useMemberChange, useRoleOptions } from "@/components/dialogs/team";
 import { ExternalLink } from "@/components/external";
 import { Page } from "@/components/page";
 import { Async, RowsSkeleton, Section } from "@/components/section";
 import { endSentence, plural } from "@/lib/format";
 import { links } from "@/lib/links";
 import { planCopy } from "@/lib/plan-copy";
-import { useTeam } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
+import { keys, useTeam } from "@/lib/queries";
+import { useSaveFailed } from "@/lib/save-failed";
 import { useDesktop } from "@/lib/use-desktop";
+import { useSave } from "@/lib/use-save";
 
 export function TeamPage() {
   const { business, can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const query = useTeam();
   return (
     <Page
@@ -74,7 +82,7 @@ export function TeamPage() {
       }
       actions={
         can("team.invite") && (
-          <Button onClick={todo("Invite teammate")}>
+          <Button onClick={() => openDialog({ name: "invite" })}>
             <UserPlus aria-hidden />
             Invite teammate
           </Button>
@@ -109,10 +117,24 @@ const accessText = (access: Member["access"]) =>
 const roleOf = (team: Team, roleId: string) =>
   team.roles.find(({ id }) => id === roleId);
 
+/** Emails setup steps to someone without two-step. */
+function useReminder() {
+  const toast = useToast();
+  const saveFailed = useSaveFailed();
+  const send = useSave({ save: remindTwoStep });
+  return function remind(member: Member) {
+    send.mutate(member.id, {
+      onError: () => saveFailed("the reminder", () => remind(member)),
+      onSuccess: () => toast({ title: `Reminder sent to ${member.name}` }),
+    });
+  };
+}
+
 function Members({ team }: { team: Team }) {
   const { me, can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const remind = useReminder();
   const [text, setText] = useState("");
   const [roleId, setRoleId] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -162,7 +184,7 @@ function Members({ team }: { team: Team }) {
         {plural(team.members.length, "member")}. {planCopy.teamBill}
       </p>
       {first && desktop && can("team.invite") && (
-        <TextButton onClick={todo("Send two-step reminder")}>
+        <TextButton onClick={() => remind(missing[0]!)}>
           Remind {first} to turn on two-step
         </TextButton>
       )}
@@ -176,7 +198,7 @@ function Members({ team }: { team: Team }) {
       actions={
         <>
           {can("team.invite") && (
-            <Button size="small" onClick={todo("Invite teammate")}>
+            <Button size="small" onClick={() => openDialog({ name: "invite" })}>
               Invite teammate
             </Button>
           )}
@@ -248,7 +270,13 @@ function Members({ team }: { team: Team }) {
             open={!!open}
             onOpenChange={(next) => !next && setOpenId(null)}
           >
-            {open && <MemberSheet member={open} team={team} />}
+            {open && (
+              <MemberSheet
+                member={open}
+                team={team}
+                close={() => setOpenId(null)}
+              />
+            )}
           </Dialog>
         </Section>
       </>
@@ -309,21 +337,26 @@ function RoleSelect({
   member,
   team,
   size,
+  disabled,
+  value,
+  onChange,
 }: {
   member: Member;
   team: Team;
   size: "compact" | "field";
+  disabled?: boolean;
+  value: string;
+  onChange: (roleId: string) => void;
 }) {
-  const todo = useTodo();
+  const options = useRoleOptions(team, member.roleId);
   return (
     <Select
       size={size}
       label={`Account role for ${member.name}`}
-      value={member.roleId}
-      onValueChange={todo("Change role")}
-      options={team.roles
-        .filter(({ id }) => id !== "owner")
-        .map(({ id, name }) => ({ value: id, label: name }))}
+      disabled={disabled}
+      value={value}
+      onValueChange={onChange}
+      options={options}
     />
   );
 }
@@ -338,7 +371,16 @@ function MemberRow({
   isMe: boolean;
 }) {
   const { can, dates } = useBusiness();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const saveFailed = useSaveFailed();
+  const remind = useReminder();
+  const save = useMemberChange(member);
+  const changeRole = (roleId: string) =>
+    save.mutate(
+      { roleId },
+      { onError: () => saveFailed("the role", () => changeRole(roleId)) },
+    );
+  const openAccess = () => openDialog({ name: "member-access", member });
   const isOwner = member.roleId === "owner";
   const editable = can("team.roles") && !isOwner && !isMe;
   return (
@@ -359,7 +401,14 @@ function MemberRow({
       </TableCell>
       <TableCell>
         {editable ? (
-          <RoleSelect member={member} team={team} size="compact" />
+          <RoleSelect
+            member={member}
+            team={team}
+            size="compact"
+            disabled={save.isPending}
+            value={(save.isPending && save.variables.roleId) || member.roleId}
+            onChange={changeRole}
+          />
         ) : (
           roleOf(team, member.roleId)?.name
         )}
@@ -394,22 +443,27 @@ function MemberRow({
               </IconButton>
             </MenuTrigger>
             <MenuContent>
-              <MenuItem onSelect={todo("Change role")}>Change role</MenuItem>
-              <MenuItem onSelect={todo("Product access")}>
-                Product access
-              </MenuItem>
+              <MenuItem onSelect={openAccess}>Change role</MenuItem>
+              <MenuItem onSelect={openAccess}>Product access</MenuItem>
               {!member.twoStep && (
-                <MenuItem onSelect={todo("Send two-step reminder")}>
+                <MenuItem onSelect={() => remind(member)}>
                   Send two-step reminder
                 </MenuItem>
               )}
-              {can("account.own") && (
-                <MenuItem onSelect={todo("Transfer ownership")}>
+              {can("account.own") && member.roleId === "admin" && (
+                <MenuItem
+                  onSelect={() =>
+                    openDialog({ name: "transfer", memberId: member.id })
+                  }
+                >
                   Transfer ownership
                 </MenuItem>
               )}
               {can("team.invite") && (
-                <MenuItem tone="danger" onSelect={todo("Remove from account")}>
+                <MenuItem
+                  tone="danger"
+                  onSelect={() => openDialog({ name: "remove-member", member })}
+                >
                   Remove from account
                 </MenuItem>
               )}
@@ -442,11 +496,24 @@ function describeRole(role: Role) {
   return `Can ${list.slice(0, -1).join(", ")}, and ${list.at(-1)}.`;
 }
 
-function MemberSheet({ member, team }: { member: Member; team: Team }) {
+function MemberSheet({
+  member,
+  team,
+  close,
+}: {
+  member: Member;
+  team: Team;
+  close: () => void;
+}) {
   const { me, business, can, dates } = useBusiness();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const accessId = useId();
-  const role = roleOf(team, member.roleId);
+  const save = useMemberChange(member);
+  const [roleId, setRoleId] = useState(member.roleId);
+  const [access, setAccess] = useState(member.access);
+  const changed =
+    roleId !== member.roleId || access?.roleName !== member.access?.roleName;
+  const role = roleOf(team, roleId);
   const editable =
     can("team.roles") && member.roleId !== "owner" && member.email !== me.email;
   return (
@@ -477,7 +544,13 @@ function MemberSheet({ member, team }: { member: Member; team: Team }) {
             {role?.isCustom && <Badge>Custom</Badge>}
           </p>
           {editable ? (
-            <RoleSelect member={member} team={team} size="field" />
+            <RoleSelect
+              member={member}
+              team={team}
+              size="field"
+              value={roleId}
+              onChange={setRoleId}
+            />
           ) : (
             <p className="text-body text-text-primary">{role?.name}</p>
           )}
@@ -499,16 +572,22 @@ function MemberSheet({ member, team }: { member: Member; team: Team }) {
                 Repyx
               </p>
               <p className="text-caption text-text-secondary">
-                {member.access
-                  ? `${member.access.roleName} · change this in Repyx`
+                {access
+                  ? `${access.roleName} · change this in Repyx`
                   : "No product access"}
               </p>
             </div>
             <Switch
               aria-labelledby={accessId}
-              checked={!!member.access}
+              checked={!!access}
               disabled={!editable}
-              onCheckedChange={todo("Product access")}
+              onCheckedChange={(on) => {
+                const roleName =
+                  member.access?.roleName ?? team.productRoles.repyx.at(-1);
+                setAccess(
+                  on && roleName ? { product: "repyx", roleName } : null,
+                );
+              }}
             />
           </div>
         </div>
@@ -518,18 +597,33 @@ function MemberSheet({ member, team }: { member: Member; team: Team }) {
             {member.twoStep ? "On" : "Off"}
           </Badge>
         </div>
+        {save.isError && (
+          <Alert live tone="error" title="Couldn’t save the change">
+            Nothing was changed. Check your connection and try again.
+          </Alert>
+        )}
       </DialogBody>
       {editable && (
         <DialogFooter className="px-4">
           {can("team.invite") && (
             <Button
               variant="danger-ghost"
-              onClick={todo("Remove from account")}
+              onClick={() => {
+                close();
+                openDialog({ name: "remove-member", member });
+              }}
             >
               Remove from {business.name}
             </Button>
           )}
-          <Button onClick={todo("Save changes")}>Save changes</Button>
+          <Button
+            disabled={!changed || save.isPending}
+            onClick={() =>
+              save.mutate({ roleId, access }, { onSuccess: close })
+            }
+          >
+            Save changes
+          </Button>
         </DialogFooter>
       )}
     </SheetContent>
@@ -539,7 +633,31 @@ function MemberSheet({ member, team }: { member: Member; team: Team }) {
 function Invites({ team }: { team: Team }) {
   const { can, dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const toast = useToast();
+  const saveFailed = useSaveFailed();
+  const resend = useSave({ save: resendInvite, into: keys.team });
+  const revoke = useSave({ save: revokeInvite, into: keys.team });
+  // The "Invite resent" toast in Figma has Undo, but an email that went out
+  // cannot be taken back. Revoke does that job.
+  const sendAgain = (invite: Team["invites"][number]) =>
+    resend.mutate(invite.id, {
+      onError: () => saveFailed("the invite", () => sendAgain(invite)),
+      onSuccess: () =>
+        toast({
+          title: "Invite resent",
+          detail: `${invite.email} will get a new link.`,
+        }),
+    });
+  const takeBack = (invite: Team["invites"][number]) =>
+    revoke.mutate(invite.id, {
+      onError: () => saveFailed("the change", () => takeBack(invite)),
+      onSuccess: () =>
+        // TODO(copy): no toast is drawn for this.
+        toast({
+          title: "Invite revoked",
+          detail: `The link sent to ${invite.email} no longer works.`,
+        }),
+    });
   return (
     <Section title="Pending invites" count={team.invites.length}>
       {team.invites.length === 0 ? (
@@ -565,17 +683,20 @@ function Invites({ team }: { team: Team }) {
                   size={desktop ? "small" : "default"}
                   variant="secondary"
                   className="max-lg:px-3 max-lg:text-button-small"
-                  onClick={todo("Resend invite")}
+                  disabled={resend.isPending}
+                  onClick={() => sendAgain(invite)}
                 >
-                  Resend
+                  Resend<span className="sr-only"> to {invite.email}</span>
                 </Button>
                 <Button
                   size={desktop ? "small" : "default"}
                   variant="ghost"
                   className="max-lg:px-3 max-lg:text-button-small"
-                  onClick={todo("Revoke invite")}
+                  disabled={revoke.isPending}
+                  onClick={() => takeBack(invite)}
                 >
                   Revoke
+                  <span className="sr-only"> the invite to {invite.email}</span>
                 </Button>
               </>
             );
@@ -658,11 +779,12 @@ function roleUse(team: Team, role: Role) {
 function Roles({ team }: { team: Team }) {
   const { can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const create = () => openDialog({ name: "role" });
   const [roleId, setRoleId] = useState("admin");
   const manage = can("team.roles");
   const createRole = manage && (
-    <Button size="small" variant="secondary" onClick={todo("Create role")}>
+    <Button size="small" variant="secondary" onClick={create}>
       <Plus aria-hidden />
       Create role
     </Button>
@@ -681,7 +803,7 @@ function Roles({ team }: { team: Team }) {
         title="Roles and permissions"
         mobileAction={
           manage && (
-            <TextButton onClick={todo("Create role")}>
+            <TextButton onClick={create}>
               Create role
               <Plus aria-hidden />
             </TextButton>
@@ -711,7 +833,9 @@ function Roles({ team }: { team: Team }) {
               </p>
             </div>
             {role.isCustom && manage && (
-              <TextButton onClick={todo("Edit role")}>Edit</TextButton>
+              <TextButton onClick={() => openDialog({ name: "role", role })}>
+                Edit<span className="sr-only"> {role.name}</span>
+              </TextButton>
             )}
           </div>
           <ul className="divide-y divide-border">
@@ -767,15 +891,23 @@ function Roles({ team }: { team: Team }) {
                           Edit<span className="sr-only"> {role.name}</span>
                         </MenuTrigger>
                         <MenuContent>
-                          <MenuItem onSelect={todo("Edit role")}>
+                          <MenuItem
+                            onSelect={() => openDialog({ name: "role", role })}
+                          >
                             Edit role
                           </MenuItem>
-                          <MenuItem onSelect={todo("Duplicate role")}>
+                          <MenuItem
+                            onSelect={() =>
+                              openDialog({ name: "role", role, copy: true })
+                            }
+                          >
                             Duplicate
                           </MenuItem>
                           <MenuItem
                             tone="danger"
-                            onSelect={todo("Delete role")}
+                            onSelect={() =>
+                              openDialog({ name: "delete-role", role })
+                            }
                           >
                             Delete
                           </MenuItem>

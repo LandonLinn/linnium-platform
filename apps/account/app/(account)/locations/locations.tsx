@@ -1,6 +1,10 @@
 "use client";
 
-import type { Location, Subscription } from "@linnium/api-client/account";
+import {
+  updateLocation,
+  type Location,
+  type Subscription,
+} from "@linnium/api-client/account";
 import {
   Badge,
   Button,
@@ -17,6 +21,7 @@ import {
   TableHeader,
   TableRow,
   TextButton,
+  useToast,
 } from "@linnium/ui";
 import {
   Box,
@@ -28,17 +33,20 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useBusiness } from "@/components/business-provider";
+import { useOpenDialog } from "@/components/dialogs/provider";
 import { Page } from "@/components/page";
 import { Async, RowsSkeleton, Section } from "@/components/section";
 import { planCopy } from "@/lib/plan-copy";
-import { useLocations, useProducts } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
+import { keys, useLocations, useProducts } from "@/lib/queries";
+import { useSaveFailed } from "@/lib/save-failed";
+import { zoneName } from "@/lib/us";
 import { useDesktop } from "@/lib/use-desktop";
+import { useSave } from "@/lib/use-save";
 
 export function Locations() {
   const { can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const query = useLocations();
   const subscription = useProducts().data?.products[0]?.subscription;
   const manage = can("business.manage");
@@ -52,7 +60,7 @@ export function Locations() {
       }
       actions={
         manage && (
-          <Button onClick={todo("Add location")}>
+          <Button onClick={() => openDialog({ name: "location" })}>
             <Plus aria-hidden />
             Add location
           </Button>
@@ -99,7 +107,54 @@ export function Locations() {
 }
 
 function Actions({ location }: { location: Location }) {
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const toast = useToast();
+  const saveFailed = useSaveFailed();
+  type Changes = Partial<Omit<Location, "id">>;
+  const save = useSave({
+    save: (id, changes: Changes) => updateLocation(id, location.id, changes),
+    into: keys.locations,
+  });
+  const change = (changes: Changes, title: string, undo?: Changes) => {
+    save.mutate(changes, {
+      onError: () =>
+        saveFailed("the location", () => change(changes, title, undo)),
+      onSuccess: () =>
+        // TODO(copy): no toast is drawn for this.
+        toast({
+          title,
+          detail: "Logged in Activity.",
+          action: undo && {
+            label: "Undo",
+            altText: `Change ${location.name} back on the Locations page`,
+            onClick: () => change(undo, `${location.name} is back`),
+            undo: true,
+          },
+        }),
+    });
+  };
+  const edit = () => openDialog({ name: "location", location });
+  if (location.status === "archived") {
+    // TODO(copy): Figma has no menu for an archived location.
+    return (
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton label={`Actions for ${location.name}`}>
+            <Ellipsis aria-hidden />
+          </IconButton>
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem
+            onSelect={() =>
+              change({ status: "active" }, `${location.name} is back`)
+            }
+          >
+            Restore
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    );
+  }
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -108,15 +163,30 @@ function Actions({ location }: { location: Location }) {
         </IconButton>
       </MenuTrigger>
       <MenuContent>
-        <MenuItem onSelect={todo("Edit location")}>Edit</MenuItem>
+        <MenuItem onSelect={edit}>Edit</MenuItem>
         {!location.isMain && (
-          <MenuItem onSelect={todo("Make main location")}>
+          <MenuItem
+            onSelect={() =>
+              change(
+                { isMain: true },
+                `${location.name} is now the main location`,
+              )
+            }
+          >
             Make main location
           </MenuItem>
         )}
-        <MenuItem onSelect={todo("Choose products")}>Choose products</MenuItem>
+        <MenuItem onSelect={edit}>Choose products</MenuItem>
         {!location.isMain && (
-          <MenuItem tone="danger" onSelect={todo("Archive location")}>
+          <MenuItem
+            tone="danger"
+            onSelect={() =>
+              change({ status: "archived" }, `${location.name} is archived`, {
+                status: "active",
+                products: location.products,
+              })
+            }
+          >
             Archive
           </MenuItem>
         )}
@@ -174,7 +244,7 @@ function LocationTable({
                     {location.isMain && main}
                   </p>
                   <p className="text-caption text-text-secondary">
-                    {location.timeZoneName}
+                    {zoneName(location.timeZone)}
                   </p>
                 </div>
               </div>
@@ -228,7 +298,7 @@ function LocationCard({
             {location.isMain && main}
           </h3>
           <p className="text-caption text-text-secondary">
-            {location.timeZoneName}
+            {zoneName(location.timeZone)}
           </p>
         </div>
         {manage && <Actions location={location} />}
@@ -261,9 +331,10 @@ function LocationCard({
   );
 }
 
-function AddRow({ subscription }: { subscription?: Subscription }) {
+function AddRow({ subscription }: { subscription?: Subscription | null }) {
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const add = () => openDialog({ name: "location" });
   const plus = (
     <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-border-strong text-text-secondary">
       <Plus aria-hidden className="size-5" />
@@ -286,7 +357,7 @@ function AddRow({ subscription }: { subscription?: Subscription }) {
     return (
       <button
         type="button"
-        onClick={todo("Add location")}
+        onClick={add}
         className="flex items-center gap-3 rounded-lg border border-dashed border-border-strong px-3.5 py-3 text-left"
       >
         {plus}
@@ -302,7 +373,7 @@ function AddRow({ subscription }: { subscription?: Subscription }) {
     <div className="flex items-center gap-3 border-t border-border px-5 py-3">
       {plus}
       {words}
-      <TextButton onClick={todo("Add location")}>Add location</TextButton>
+      <TextButton onClick={add}>Add location</TextButton>
     </div>
   );
 }

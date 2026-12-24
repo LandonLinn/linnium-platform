@@ -9,21 +9,42 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import type { PagePath } from "@/lib/access";
 
-export type NavItem = { href: string; label: string; icon: LucideIcon };
+export type NavItem = { href: PagePath; label: string; icon: LucideIcon };
 
-const overview = { href: "/", label: "Overview", icon: LayoutDashboard };
-const products = { href: "/products", label: "Products", icon: Box };
-const billing = { href: "/billing", label: "Billing", icon: CreditCard };
-const team = { href: "/team", label: "Team", icon: Users };
-const security = { href: "/security", label: "Security", icon: ShieldCheck };
-const activity = { href: "/activity", label: "Activity", icon: History };
-const business = {
+const overview: NavItem = {
+  href: "/",
+  label: "Overview",
+  icon: LayoutDashboard,
+};
+const products: NavItem = { href: "/products", label: "Products", icon: Box };
+const billing: NavItem = {
+  href: "/billing",
+  label: "Billing",
+  icon: CreditCard,
+};
+const team: NavItem = { href: "/team", label: "Team", icon: Users };
+const security: NavItem = {
+  href: "/security",
+  label: "Security",
+  icon: ShieldCheck,
+};
+const activity: NavItem = {
+  href: "/activity",
+  label: "Activity",
+  icon: History,
+};
+const business: NavItem = {
   href: "/business",
   label: "Business details",
   icon: Building2,
 };
-const locations = { href: "/locations", label: "Locations", icon: MapPin };
+const locations: NavItem = {
+  href: "/locations",
+  label: "Locations",
+  icon: MapPin,
+};
 
 export const navGroups: { label: string; items: NavItem[] }[] = [
   {
@@ -33,12 +54,34 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
   { label: "Business", items: [business, locations] },
 ];
 
-/** The mobile tab bar. Everything else is in the More sheet. */
-export const tabs: NavItem[] = [overview, billing, team, security];
-export const moreGroups: { label: string; items: NavItem[] }[] = [
-  { label: "Account", items: [products, activity] },
-  { label: "Business", items: [business, locations] },
-];
+/** Leaves out what a role cannot use, and then any group left empty. */
+export const visibleGroups = (
+  groups: typeof navGroups,
+  canSee: (page: PagePath) => boolean,
+) =>
+  groups.flatMap((group) => {
+    const items = group.items.filter(({ href }) => canSee(href));
+    return items.length ? [{ ...group, items }] : [];
+  });
+
+/**
+ * The four mobile tabs, in this order of preference. Everything else is in
+ * the More sheet.
+ */
+const tabOrder = [overview, billing, team, security, products, activity];
+export function mobileNav(canSee: (page: PagePath) => boolean) {
+  const tabs = tabOrder.filter(({ href }) => canSee(href)).slice(0, 4);
+  return {
+    tabs: pages.filter((page) => tabs.includes(page)),
+    more: visibleGroups(
+      navGroups.map(({ label, items }) => ({
+        label,
+        items: items.filter((item) => !tabs.includes(item)),
+      })),
+      canSee,
+    ),
+  };
+}
 
 export const pages = navGroups.flatMap(({ items }) => items);
 

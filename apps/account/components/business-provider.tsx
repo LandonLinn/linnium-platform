@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { canSeePage, type PagePath } from "@/lib/access";
 import { createDateFormat, type DateFormat } from "@/lib/format";
 
 type BusinessContext = {
@@ -22,6 +23,8 @@ type BusinessContext = {
   dates: DateFormat;
   /** Hides what a role cannot use. The backend enforces it (LA-13). */
   can: (permission: Permission) => boolean;
+  /** Pages a role cannot use are hidden from the menus. */
+  canSee: (page: PagePath) => boolean;
   select: (businessId: string) => void;
 };
 
@@ -56,7 +59,7 @@ function readChoice() {
   }
 }
 
-function select(businessId: string) {
+export function selectBusiness(businessId: string) {
   try {
     localStorage.setItem(storageKey, businessId);
   } catch {
@@ -97,7 +100,8 @@ export function BusinessProvider({
       dates: createDateFormat(business.timeZone, me.now),
       can: (permission: Permission) =>
         business.permissions.includes(permission),
-      select,
+      canSee: (page: PagePath) => canSeePage(page, business.permissions),
+      select: selectBusiness,
     };
   }, [me, choice]);
 

@@ -1,6 +1,5 @@
 "use client";
 
-import type { Subscription } from "@linnium/api-client/account";
 import {
   Alert,
   Avatar,
@@ -25,8 +24,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActivityText, ActorMark, areaNames } from "@/components/activity-text";
 import { useBusiness } from "@/components/business-provider";
+import { ContactList, SendRequest, useManagers } from "@/components/contacts";
+import { useOpenDialog } from "@/components/dialogs/provider";
 import { ExternalLink } from "@/components/external";
 import { Page } from "@/components/page";
+import { PaymentFailedAlert } from "@/components/past-due";
+import { useRepyxFacts, type Product } from "@/components/repyx-facts";
+import { Welcome } from "@/components/welcome";
 import {
   Async,
   Facts,
@@ -37,7 +41,7 @@ import {
 import { InvoiceBadge, SubscriptionBadge } from "@/components/status";
 import { money, plural } from "@/lib/format";
 import { hostOf, links } from "@/lib/links";
-import { planCopy, planName } from "@/lib/plan-copy";
+import { pastDueDates } from "@/lib/past-due";
 import {
   useActivity,
   useBilling,
@@ -46,23 +50,37 @@ import {
   useSecurity,
   useTeam,
 } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
 import { useDesktop } from "@/lib/use-desktop";
 
-export function Overview() {
+/** Someone who only opens products (Figma 45:3625). */
+function useIsMemberView() {
+  const { canSee } = useBusiness();
+  return !canSee("/billing") && !canSee("/team");
+}
+
+/** `welcome` is set right after someone accepts an invite. */
+export function Overview({ welcome }: { welcome: boolean }) {
   const { business, can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const memberView = useIsMemberView();
   return (
     <Page
       title={business.name}
-      description="Billing, people and security for every Linnium product you use."
+      description={
+        memberView
+          ? `Your Linnium sign-in and the products ${business.name} gives you access to.`
+          : "Billing, people and security for every Linnium product you use."
+      }
       showStatus
       actions={
         desktop && (
           <>
             {can("team.invite") && (
-              <Button variant="secondary" onClick={todo("Invite teammate")}>
+              <Button
+                variant="secondary"
+                onClick={() => openDialog({ name: "invite" })}
+              >
                 <UserPlus aria-hidden />
                 Invite teammate
               </Button>
@@ -77,13 +95,31 @@ export function Overview() {
         )
       }
     >
-      {can("billing.view") && <CardExpiring />}
+      {welcome && <Welcome />}
+      {can("billing.view") && (
+        <>
+          <PaymentFailedAlert />
+          <CardExpiring />
+        </>
+      )}
       <YourProducts />
-      <Summaries />
-      <div className="flex flex-col gap-4 lg:flex-row">
-        <RecentActivity />
-        {desktop && can("billing.view") && <RecentInvoices />}
-      </div>
+      {memberView ? (
+        <>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <YourSignIn />
+            <NeedSomethingChanged />
+          </div>
+          <RecentActivity />
+        </>
+      ) : (
+        <>
+          <Summaries />
+          <div className="flex flex-col gap-4 lg:flex-row">
+            <RecentActivity />
+            {desktop && can("billing.view") && <RecentInvoices />}
+          </div>
+        </>
+      )}
     </Page>
   );
 }
@@ -91,10 +127,11 @@ export function Overview() {
 function CardExpiring() {
   const { can, dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const { data } = useBilling();
   const card = data?.paymentMethod;
-  if (!data?.nextInvoice || !card?.expiringSoon) return null;
+  // A declined payment has its own banner with the same button.
+  if (!data?.nextInvoice || !card?.expiringSoon || data.pastDue) return null;
   const month = dates.month(
     new Date(Date.UTC(card.expYear, card.expMonth - 1, 15)).toISOString(),
   );
@@ -104,7 +141,10 @@ function CardExpiring() {
       title={`Your ${card.brand} ending in ${card.last4} expires in ${month}`}
       actions={
         can("billing.manage") && (
-          <Button variant="secondary" onClick={todo("Update card")}>
+          <Button
+            variant="secondary"
+            onClick={() => openDialog({ name: "card", use: "default" })}
+          >
             Update card
           </Button>
         )
@@ -118,6 +158,8 @@ function CardExpiring() {
 }
 
 function YourProducts() {
+  const { business } = useBusiness();
+  const memberView = useIsMemberView();
   const desktop = useDesktop();
   const query = useProducts();
   return (
@@ -129,9 +171,11 @@ function YourProducts() {
         <h2 id="your-products" className="text-section-title text-text-primary">
           Your products
         </h2>
-        <SectionLink href="/products" chevron={desktop}>
-          {desktop ? "Manage products" : "Manage"}
-        </SectionLink>
+        {!memberView && (
+          <SectionLink href="/products" chevron={desktop}>
+            {desktop ? "Manage products" : "Manage"}
+          </SectionLink>
+        )}
       </div>
       <div className="flex flex-col gap-4 lg:flex-row">
         <Card className="flex-1 rounded-xl">
@@ -141,11 +185,8 @@ function YourProducts() {
             loading={<RowsSkeleton rows={4} />}
           >
             {(data) =>
-              data.products.map(({ subscription }) => (
-                <RepyxCard
-                  key={subscription.product}
-                  subscription={subscription}
-                />
+              data.products.map((product) => (
+                <RepyxCard key={product.product} product={product} />
               ))
             }
           </Async>
@@ -159,9 +200,20 @@ function YourProducts() {
               More products, same sign-in
             </h3>
             <p className="text-body-small text-text-secondary">
-              When Linnium launches a new product for your business, it will
-              appear here and use this account and payment method.
+              {memberView
+                ? `When ${business.name} adds another Linnium product and gives you access, it shows up here with the same sign-in.`
+                : "When Linnium launches a new product for your business, it will appear here and use this account and payment method."}
             </p>
+            {memberView && (
+              <Button
+                asChild
+                size="small"
+                variant="secondary"
+                className="mt-auto"
+              >
+                <Link href="/products#more">Get product updates</Link>
+              </Button>
+            )}
           </div>
         ) : (
           <Link
@@ -190,11 +242,10 @@ function YourProducts() {
   );
 }
 
-function RepyxCard({ subscription }: { subscription: Subscription }) {
-  const { dates } = useBusiness();
+function RepyxCard({ product }: { product: Product }) {
+  const { canSee } = useBusiness();
   const desktop = useDesktop();
-  const team = useTeam().data;
-  const withAccess = team?.members.filter(({ access }) => access).length;
+  const { plan, locations, access, renews } = useRepyxFacts(product);
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3.5 bg-repyx-ink px-4 py-3.5 lg:px-5">
@@ -207,41 +258,16 @@ function RepyxCard({ subscription }: { subscription: Subscription }) {
             Gym and studio management
           </p>
         </div>
-        <SubscriptionBadge status={subscription.status} />
+        <SubscriptionBadge
+          status={product.status}
+          ending={!!product.subscription?.endsAt}
+        />
       </div>
       <Facts
         size="medium"
         divided={false}
         className="flex-1"
-        facts={[
-          {
-            label: "Plan",
-            value: planName(subscription.planId),
-            caption:
-              subscription.interval === "month"
-                ? "Billed monthly"
-                : "Billed yearly",
-          },
-          {
-            label: "Locations",
-            value: subscription.locationCount,
-            caption: planCopy.locationPrice(subscription),
-          },
-          {
-            label: "People with access",
-            value: team ? (
-              `${withAccess} of ${team.members.length}`
-            ) : (
-              <Skeleton className="my-1.5 w-15" />
-            ),
-            caption: planCopy.access,
-          },
-          {
-            label: "Renews",
-            value: dates.date(subscription.renewsAt),
-            caption: money(subscription.total),
-          },
-        ]}
+        facts={[plan, locations, access, renews]}
       />
       <div className="flex items-center gap-2.5 border-t border-border bg-surface-subtle px-4 py-3 max-lg:*:flex-1 lg:px-5">
         <Button asChild size={desktop ? "small" : "default"}>
@@ -250,13 +276,15 @@ function RepyxCard({ subscription }: { subscription: Subscription }) {
             Open Repyx
           </ExternalLink>
         </Button>
-        <Button
-          asChild
-          size={desktop ? "small" : "default"}
-          variant={desktop ? "ghost" : "secondary"}
-        >
-          <Link href="/billing">Manage plan</Link>
-        </Button>
+        {canSee("/billing") && (
+          <Button
+            asChild
+            size={desktop ? "small" : "default"}
+            variant={desktop ? "ghost" : "secondary"}
+          >
+            <Link href="/billing">Manage plan</Link>
+          </Button>
+        )}
         {desktop && (
           <span className="ml-auto font-mono text-mono text-text-tertiary">
             {hostOf(links.repyx)}
@@ -310,29 +338,50 @@ function Summary({
 const waiting = <Skeleton className="h-6 w-24" />;
 
 function Summaries() {
-  const { can } = useBusiness();
+  const { canSee } = useBusiness();
   const desktop = useDesktop();
-  const showBilling = can("billing.view");
+  const showBilling = canSee("/billing");
+  const showTeam = canSee("/team");
   if (!desktop) return <AtAGlance />;
   return (
     <Card
       aria-label="At a glance"
       className={cn(
         "grid rounded-xl",
-        showBilling ? "grid-cols-3" : "grid-cols-2",
+        showBilling && showTeam ? "grid-cols-3" : "grid-cols-2",
       )}
     >
       {showBilling && <BillingSummary />}
-      <TeamSummary />
+      {showTeam && <TeamSummary />}
       <SecuritySummary />
     </Card>
   );
 }
 
 function BillingSummary() {
-  const { dates } = useBusiness();
+  const { me, dates } = useBusiness();
   const { data, error } = useBilling();
   const card = data?.paymentMethod;
+  const pastDue = data?.pastDue;
+  if (pastDue) {
+    const { nextRetry } = pastDueDates(pastDue, me.now);
+    return (
+      <Summary
+        icon={CreditCard}
+        title="Billing"
+        label="Balance due"
+        value={<span className="text-error">{money(pastDue.amount)}</span>}
+        beside={<Badge tone="error">Past due</Badge>}
+        href="/billing"
+        link="Fix payment"
+      >
+        Declined {dates.shortDate(pastDue.declinedAt)}
+        {nextRetry && (
+          <> &nbsp;·&nbsp; Next retry {dates.shortDate(nextRetry)}</>
+        )}
+      </Summary>
+    );
+  }
   return (
     <Summary
       icon={CreditCard}
@@ -462,7 +511,7 @@ function GlanceRow({
 }
 
 function AtAGlance() {
-  const { can, dates } = useBusiness();
+  const { canSee, dates } = useBusiness();
   const billing = useBilling();
   const team = useTeam();
   const security = useSecurity();
@@ -473,29 +522,39 @@ function AtAGlance() {
   return (
     <Section title="At a glance">
       <ul>
-        {can("billing.view") && (
+        {canSee("/billing") && (
           <GlanceRow icon={CreditCard} href="/billing" title="Billing">
-            {billing.data
-              ? next
-                ? `${money(next.amount)} due ${dates.date(next.dueAt)}`
-                : money(0)
-              : pending(billing.isError)}
+            {billing.data ? (
+              billing.data.pastDue ? (
+                <Badge tone="error">
+                  {money(billing.data.pastDue.amount)} past due
+                </Badge>
+              ) : next ? (
+                `${money(next.amount)} due ${dates.date(next.dueAt)}`
+              ) : (
+                money(0)
+              )
+            ) : (
+              pending(billing.isError)
+            )}
           </GlanceRow>
         )}
-        <GlanceRow icon={Users} href="/team" title="Team">
-          {team.data ? (
-            <>
-              {plural(team.data.members.length, "member")}
-              {team.data.invites.length > 0 && (
-                <Badge tone="warning">
-                  {plural(team.data.invites.length, "invite")} pending
-                </Badge>
-              )}
-            </>
-          ) : (
-            pending(team.isError)
-          )}
-        </GlanceRow>
+        {canSee("/team") && (
+          <GlanceRow icon={Users} href="/team" title="Team">
+            {team.data ? (
+              <>
+                {plural(team.data.members.length, "member")}
+                {team.data.invites.length > 0 && (
+                  <Badge tone="warning">
+                    {plural(team.data.invites.length, "invite")} pending
+                  </Badge>
+                )}
+              </>
+            ) : (
+              pending(team.isError)
+            )}
+          </GlanceRow>
+        )}
         <GlanceRow icon={ShieldCheck} href="/security" title="Security">
           {coverage
             ? `Two-step on for ${coverage.on} of ${coverage.total} people`
@@ -506,13 +565,112 @@ function AtAGlance() {
   );
 }
 
+function YourSignIn() {
+  const { me: person } = useBusiness();
+  const query = useSecurity();
+  return (
+    <Section
+      title="Your sign-in"
+      action={<SectionLink href="/security">Security</SectionLink>}
+    >
+      <Async
+        query={query}
+        label="your sign-in"
+        loading={<RowsSkeleton rows={3} />}
+      >
+        {({ me, sessions }) => {
+          const others = [
+            ...new Set(
+              sessions
+                .filter(({ isCurrent }) => !isCurrent)
+                .map(({ device }) => device),
+            ),
+          ];
+          const rows: [string, string, ReactNode][] = [
+            [
+              "Email",
+              person.email,
+              me.emailVerified && <Badge tone="success">Verified</Badge>,
+            ],
+            [
+              "Two-step verification",
+              me.twoStep ? "Authenticator app" : "Not set up yet",
+              me.twoStep ? (
+                <Badge tone="success">On</Badge>
+              ) : (
+                <Badge tone="warning">Recommended</Badge>
+              ),
+            ],
+            [
+              "Signed in on",
+              others.length
+                ? new Intl.ListFormat("en-US").format([
+                    ...others,
+                    "this device",
+                  ])
+                : "This device",
+              null,
+            ],
+          ];
+          return (
+            <>
+              <dl className="divide-y divide-border">
+                {rows.map(([label, value, badge]) => (
+                  <div
+                    key={label}
+                    className="flex items-center gap-3 px-3.5 py-3 lg:px-5"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <dt className="text-body-small font-medium text-text-primary">
+                        {label}
+                      </dt>
+                      <dd className="truncate text-caption text-text-secondary">
+                        {value}
+                      </dd>
+                    </div>
+                    {badge}
+                  </div>
+                ))}
+              </dl>
+              {!me.twoStep && links.signInSettings && (
+                <div className="mt-auto border-t border-border px-3.5 py-3 lg:px-5">
+                  <Button asChild size="small">
+                    <ExternalLink href={links.signInSettings}>
+                      Set up two-step
+                    </ExternalLink>
+                  </Button>
+                </div>
+              )}
+            </>
+          );
+        }}
+      </Async>
+    </Section>
+  );
+}
+
+function NeedSomethingChanged() {
+  return (
+    <Section
+      title="Need something changed?"
+      subtitle="These people manage billing, the team and business settings. Ask them for a different role, another product or a change to the business."
+    >
+      <ContactList people={useManagers()} />
+      <div className="mt-auto border-t border-border px-3.5 py-3 lg:px-5">
+        <SendRequest size="small" />
+      </div>
+    </Section>
+  );
+}
+
 function RecentActivity() {
-  const { dates } = useBusiness();
+  const { me, dates } = useBusiness();
+  const memberView = useIsMemberView();
   const desktop = useDesktop();
   const query = useActivity({ limit: 5 });
   return (
     <Section
-      title="Recent activity"
+      title={memberView ? "Your recent activity" : "Recent activity"}
       className="rounded-xl lg:flex-1"
       action={<SectionLink href="/activity">View all</SectionLink>}
       mobileAction={
@@ -550,7 +708,9 @@ function RecentActivity() {
                   <div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-center lg:gap-3">
                     <p className="min-w-0 flex-1 text-body-small text-text-secondary lg:text-body">
                       <strong className="font-medium text-text-primary">
-                        {event.actor.name}
+                        {memberView && event.actor.email === me.email
+                          ? "You"
+                          : event.actor.name}
                       </strong>{" "}
                       <ActivityText text={event.text} />
                     </p>
@@ -594,12 +754,15 @@ function RecentInvoices() {
               {invoices.map((invoice) => (
                 <li
                   key={invoice.id}
-                  className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 first:border-t-0"
+                  className="relative flex items-center justify-between gap-3 border-t border-border px-5 py-3 first:border-t-0 hover:bg-surface-hover"
                 >
                   <div className="flex flex-col gap-1">
-                    <span className="font-mono text-mono text-text-primary">
+                    <Link
+                      href={`/billing/invoices/${encodeURIComponent(invoice.id)}`}
+                      className="font-mono text-mono text-text-primary outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                    >
                       {invoice.number}
-                    </span>
+                    </Link>
                     <span className="text-caption text-text-secondary">
                       {dates.date(invoice.issuedAt)} &nbsp;·&nbsp; Repyx
                     </span>

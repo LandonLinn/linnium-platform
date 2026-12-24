@@ -19,7 +19,7 @@ import {
   BusinessTile,
   describeBusiness,
 } from "./business-switcher";
-import { isCurrent, navGroups, type NavItem } from "./nav";
+import { isCurrent, navGroups, visibleGroups, type NavItem } from "./nav";
 import { useSignOut } from "./sign-out";
 
 const itemClass =
@@ -60,7 +60,7 @@ export function Sidebar({
   switcherOpen: boolean;
   onSwitcherOpenChange: (open: boolean) => void;
 }) {
-  const { me, business } = useBusiness();
+  const { me, business, canSee } = useBusiness();
   const { signOut, pending } = useSignOut();
   return (
     <aside className="sticky top-0 flex h-dvh w-62 shrink-0 flex-col overflow-y-auto bg-nav-bg px-4 pt-5 pb-4 on-dark">
@@ -94,7 +94,7 @@ export function Sidebar({
         <BusinessSwitcherContent />
       </Popover>
       <nav aria-label="Main" className="flex flex-col">
-        {navGroups.map((group) => (
+        {visibleGroups(navGroups, canSee).map((group) => (
           <div key={group.label} className="pt-6">
             <h2 className="pb-2 pl-3 text-label text-text-on-dark-muted">
               {group.label}

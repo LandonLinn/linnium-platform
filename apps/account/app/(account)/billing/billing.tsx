@@ -1,11 +1,15 @@
 "use client";
 
 import {
-  invoiceStatuses,
-  type Billing as BillingData,
+  allInvoicesPdfUrl,
+  invoiceFilters,
+  invoicePdfUrl,
+  undoCancellation,
+  type PaymentCard,
   type Subscription,
 } from "@linnium/api-client/account";
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -24,10 +28,15 @@ import {
   TableRow,
   TextButton,
 } from "@linnium/ui";
-import { Check, CreditCard, Download, Plus } from "lucide-react";
+import { Check, CreditCard, Download, LockKeyhole, Plus } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useBusiness } from "@/components/business-provider";
+import { mailTo } from "@/components/contacts";
+import { useOpenDialog } from "@/components/dialogs/provider";
+import { LockedButton } from "@/components/locked-button";
 import { Page } from "@/components/page";
+import { PaymentFailedAlert, WhatHappensNext } from "@/components/past-due";
 import {
   Async,
   Facts,
@@ -38,12 +47,19 @@ import {
 } from "@/components/section";
 import { InvoiceBadge, SubscriptionBadge } from "@/components/status";
 import { endSentence, money, plural } from "@/lib/format";
+import { pastDueDates } from "@/lib/past-due";
 import { planCopy, planName } from "@/lib/plan-copy";
-import { useBilling, useDetails, useInvoices } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
+import {
+  keys,
+  useBilling,
+  useContacts,
+  useDetails,
+  useInvoices,
+} from "@/lib/queries";
+import { useSaveFailed } from "@/lib/save-failed";
+import { addressLine } from "@/lib/us";
 import { useDesktop } from "@/lib/use-desktop";
-
-type PaymentCard = NonNullable<BillingData["paymentMethod"]>;
+import { useSave } from "@/lib/use-save";
 
 const expiry = ({ expMonth, expYear }: PaymentCard) =>
   `${String(expMonth).padStart(2, "0")}/${String(expYear % 100).padStart(2, "0")}`;
@@ -52,9 +68,9 @@ const per = ({ interval }: Subscription) =>
   interval === "month" ? "per month" : "per year";
 
 export function Billing() {
-  const { business } = useBusiness();
+  const { business, can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const pastDue = useBilling().data?.pastDue;
   const details = useDetails().data;
   const invoices = useInvoices({ limit: 5 }).data;
   const payer = details?.billing.legalName ?? business.name;
@@ -63,19 +79,21 @@ export function Billing() {
       title="Billing"
       description={`Plans, payment and invoices for every Linnium product, billed to ${endSentence(payer)}`}
       actions={
-        desktop && (
-          <Button
-            variant="secondary"
-            disabled={!invoices?.total}
-            onClick={todo("Download invoices")}
-          >
-            <Download aria-hidden />
-            Download invoices
+        desktop &&
+        !!invoices?.total && (
+          <Button asChild variant="secondary">
+            <a href={allInvoicesPdfUrl(business.id)} download>
+              <Download aria-hidden />
+              Download invoices
+            </a>
           </Button>
         )
       }
       note="Every charge, refund and plan change is also listed in Activity, with who made it."
     >
+      {!can("billing.manage") && <ViewOnly />}
+      <PaymentFailedAlert />
+      {pastDue && <WhatHappensNext pastDue={pastDue} />}
       <SummaryCard />
       <Subscriptions />
       <div className="flex flex-col gap-4 lg:flex-row">
@@ -84,6 +102,49 @@ export function Billing() {
       </div>
       <Invoices />
     </Page>
+  );
+}
+
+const listOr = new Intl.ListFormat("en-US", { type: "disjunction" });
+const listAnd = new Intl.ListFormat("en-US");
+
+/** Who can change billing, and a short reason for locked buttons. */
+function useBillingManagers() {
+  const people = useContacts().data?.contacts.filter(({ permissions }) =>
+    permissions.includes("billing.manage"),
+  );
+  const roles = [...new Set(people?.map(({ roleName }) => roleName))].map(
+    (name) => (name === "Owner" ? "owner" : `${name} role`),
+  );
+  const who = roles.length ? listOr.format(roles) : "owner";
+  return { people, reason: `Only the ${who} can change this` };
+}
+
+/** Figma 46:3779 */
+function ViewOnly() {
+  const { business } = useBusiness();
+  const { people } = useBillingManagers();
+  if (!people?.length) return null;
+  const owner = people.find(({ roleName }) => roleName === "Owner");
+  const names = people.map(({ name, roleName }) => `${name} (${roleName})`);
+  return (
+    <Alert
+      tone="info"
+      icon={LockKeyhole}
+      title="You can view billing, but not change it"
+      actions={
+        owner && (
+          <Button asChild variant="secondary">
+            <a href={mailTo([owner], `Billing for ${business.name}`)}>
+              Ask {owner.name.split(" ")[0]}
+            </a>
+          </Button>
+        )
+      }
+    >
+      Only {listAnd.format(names)} can change plans, cancel or update the
+      payment method.
+    </Alert>
   );
 }
 
@@ -108,7 +169,7 @@ function SummaryCard() {
           );
           const next = {
             label: "Next invoice",
-            value: money(data.nextInvoice?.amount ?? 0),
+            value: data.nextInvoice ? money(data.nextInvoice.amount) : "None",
             caption: data.nextInvoice && dates.date(data.nextInvoice.dueAt),
           };
           const total = {
@@ -122,8 +183,12 @@ function SummaryCard() {
           const balance = {
             label: "Balance due",
             value: money(data.balanceDue),
+            tone: data.pastDue ? ("error" as const) : undefined,
             caption:
-              desktop && data.balanceDue === 0 ? "Nothing owed" : undefined,
+              desktop &&
+              (data.pastDue
+                ? `Due since ${dates.shortDate(data.pastDue.declinedAt)}`
+                : data.balanceDue === 0 && "Nothing owed"),
             badge:
               data.balanceDue === 0 ? (
                 <Badge tone="success">Paid up</Badge>
@@ -136,8 +201,10 @@ function SummaryCard() {
             value: card ? `${card.brand} •••• ${card.last4}` : "Not added",
             small: true,
             caption: desktop && card && `Expires ${expiry(card)}`,
-            badge: card?.expiringSoon && (
-              <Badge tone="warning">Expiring soon</Badge>
+            badge: data.pastDue ? (
+              <Badge tone="error">Declined</Badge>
+            ) : (
+              card?.expiringSoon && <Badge tone="warning">Expiring soon</Badge>
             ),
           };
           return (
@@ -190,21 +257,71 @@ function Subscriptions() {
 function SubscriptionActions({ subscription }: { subscription: Subscription }) {
   const { can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
-  if (!can("billing.manage") || subscription.status === "canceled") return null;
+  const openDialog = useOpenDialog();
+  const saveFailed = useSaveFailed();
+  const { reason } = useBillingManagers();
+  const keep = useSave({
+    save: (id) => undoCancellation(id, subscription.product),
+    into: keys.billing,
+  });
+  const keepRepyx = () =>
+    keep.mutate(undefined, {
+      onError: () => saveFailed("the change", keepRepyx),
+    });
+  if (subscription.status === "canceled") return null;
   const size = desktop ? "small" : "default";
+  const cancel = (
+    <>
+      Cancel<span className="sr-only"> Repyx</span>
+    </>
+  );
+  if (!can("billing.manage")) {
+    return (
+      <>
+        <LockedButton
+          size={size}
+          variant="secondary"
+          className="max-lg:flex-1"
+          reason={reason}
+        >
+          Change plan
+        </LockedButton>
+        <LockedButton size={size} variant="ghost" reason={reason}>
+          {cancel}
+        </LockedButton>
+      </>
+    );
+  }
+  if (subscription.endsAt) {
+    // TODO(copy): Figma has no version for a canceled plan that still runs.
+    return (
+      <Button
+        size={size}
+        variant="secondary"
+        className="max-lg:flex-1"
+        disabled={keep.isPending}
+        onClick={keepRepyx}
+      >
+        Keep Repyx
+      </Button>
+    );
+  }
   return (
     <>
       <Button
         size={size}
         variant="secondary"
         className="max-lg:flex-1"
-        onClick={todo("Change plan")}
+        onClick={() => openDialog({ name: "change-plan" })}
       >
         Change plan
       </Button>
-      <Button size={size} variant="ghost" onClick={todo("Cancel Repyx")}>
-        Cancel<span className="sr-only"> Repyx</span>
+      <Button
+        size={size}
+        variant="ghost"
+        onClick={() => openDialog({ name: "cancel-plan" })}
+      >
+        {cancel}
       </Button>
     </>
   );
@@ -213,8 +330,20 @@ function SubscriptionActions({ subscription }: { subscription: Subscription }) {
 const addOnNames = ({ addOns }: Subscription) =>
   addOns.length ? addOns.map(({ name }) => name).join(", ") : "None yet";
 
+/** The date that matters next: a retry, the end, or the renewal. */
+function useNextDate(subscription: Subscription) {
+  const { me, dates } = useBusiness();
+  const pastDue = useBilling().data?.pastDue;
+  const retry = pastDue && pastDueDates(pastDue, me.now).nextRetry;
+  if (retry) return { label: "Next try", date: dates.date(retry) };
+  if (subscription.endsAt) {
+    return { label: "Ends", date: dates.date(subscription.endsAt) };
+  }
+  return { label: "Renews", date: dates.date(subscription.renewsAt) };
+}
+
 function SubscriptionRow({ subscription }: { subscription: Subscription }) {
-  const { dates } = useBusiness();
+  const next = useNextDate(subscription);
   const plan = planName(subscription.planId);
   return (
     <div>
@@ -239,12 +368,13 @@ function SubscriptionRow({ subscription }: { subscription: Subscription }) {
           </p>
         </div>
         <div className="w-25 pl-5">
-          <p className="text-caption text-text-secondary">Renews</p>
-          <p className="text-body-small text-text-primary">
-            {dates.date(subscription.renewsAt)}
-          </p>
+          <p className="text-caption text-text-secondary">{next.label}</p>
+          <p className="text-body-small text-text-primary">{next.date}</p>
         </div>
-        <SubscriptionBadge status={subscription.status} />
+        <SubscriptionBadge
+          status={subscription.status}
+          ending={!!subscription.endsAt}
+        />
         <SubscriptionActions subscription={subscription} />
       </div>
       <dl className="pr-5 pb-2.5 pl-19 text-body-small">
@@ -267,7 +397,7 @@ function SubscriptionRow({ subscription }: { subscription: Subscription }) {
 }
 
 function SubscriptionCard({ subscription }: { subscription: Subscription }) {
-  const { can, dates } = useBusiness();
+  const next = useNextDate(subscription);
   const rows: [string, ReactNode][] = [
     [
       "Price",
@@ -276,7 +406,7 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
         <span className="text-text-secondary">/ {subscription.interval}</span>
       </span>,
     ],
-    ["Renews", dates.date(subscription.renewsAt)],
+    [next.label, next.date],
     ["Locations", planCopy.lineItem(subscription)],
   ];
   return (
@@ -292,7 +422,10 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
               : "Billed yearly"}
           </p>
         </div>
-        <SubscriptionBadge status={subscription.status} />
+        <SubscriptionBadge
+          status={subscription.status}
+          ending={!!subscription.endsAt}
+        />
       </div>
       <dl className="divide-y divide-border text-body-small">
         {rows.map(([label, value]) => (
@@ -306,11 +439,9 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
           <dd className="text-text-primary">{addOnNames(subscription)}</dd>
         </div>
       </dl>
-      {can("billing.manage") && (
-        <div className="flex gap-2 border-t border-border bg-surface-subtle px-3.5 py-3">
-          <SubscriptionActions subscription={subscription} />
-        </div>
-      )}
+      <div className="flex gap-2 border-t border-border bg-surface-subtle px-3.5 py-3">
+        <SubscriptionActions subscription={subscription} />
+      </div>
     </div>
   );
 }
@@ -318,15 +449,31 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
 function PaymentMethod() {
   const { can, dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
+  const { reason } = useBillingManagers();
   const query = useBilling();
   const manage = can("billing.manage");
-  const addBackup = manage && query.data?.paymentMethod && (
-    <Button size="small" variant="secondary" onClick={todo("Add backup card")}>
+  const updateCard = () => openDialog({ name: "card", use: "default" });
+  const openBackup = () => openDialog({ name: "card", use: "backup" });
+  const backupLabel = (
+    <>
       <Plus aria-hidden />
-      Add backup card
-    </Button>
+      {desktop ? "Add backup card" : "Add backup"}
+    </>
   );
+  const canAddBackup =
+    query.data?.paymentMethod && !query.data.backupPaymentMethod;
+  const addBackup =
+    canAddBackup &&
+    (manage ? (
+      <Button size="small" variant="secondary" onClick={openBackup}>
+        {backupLabel}
+      </Button>
+    ) : (
+      <LockedButton size="small" variant="secondary" reason={reason}>
+        {backupLabel}
+      </LockedButton>
+    ));
   return (
     <Section
       title="Payment method"
@@ -347,7 +494,12 @@ function PaymentMethod() {
         label="payment method"
         loading={<RowsSkeleton rows={1} />}
       >
-        {({ paymentMethod: card, nextInvoice }) => {
+        {({
+          paymentMethod: card,
+          backupPaymentMethod: backup,
+          nextInvoice,
+          pastDue,
+        }) => {
           if (!card) {
             return (
               // TODO(copy): no "no card yet" text is designed.
@@ -357,7 +509,16 @@ function PaymentMethod() {
                 className="py-6"
                 actions={
                   manage && (
-                    <Button size="small" onClick={todo("Add card")}>
+                    <Button
+                      size="small"
+                      onClick={() =>
+                        openDialog({
+                          name: "card",
+                          use: "default",
+                          isFirst: true,
+                        })
+                      }
+                    >
                       Add card
                     </Button>
                   )
@@ -367,54 +528,66 @@ function PaymentMethod() {
               </EmptyState>
             );
           }
-          const badge = card.expiringSoon && (
-            <Badge tone="warning">Expiring soon</Badge>
+          const badge = pastDue ? (
+            <Badge tone="error">
+              Declined {dates.shortDate(pastDue.declinedAt)}
+            </Badge>
+          ) : (
+            card.expiringSoon && <Badge tone="warning">Expiring soon</Badge>
           );
+          const updateProps = {
+            size: desktop ? ("small" as const) : ("default" as const),
+            className: "max-lg:flex-1",
+            children: "Update card",
+          };
           return (
             <>
-              <div className="flex items-center gap-4 px-3.5 py-3.5 max-lg:gap-3 lg:px-5 lg:py-5">
-                <span
-                  aria-hidden
-                  className="flex h-8 w-12 shrink-0 items-center justify-center rounded-sm border border-border text-caption font-semibold text-navy"
-                >
-                  {card.brand}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-body font-medium text-text-primary">
-                    {card.brand} ending in {card.last4}
-                  </p>
-                  <p className="text-body-small text-text-secondary">
-                    Expires {expiry(card)} &nbsp;·&nbsp; Default for all
-                    products
-                  </p>
-                </div>
+              <CardRow card={card} use="Default for all products">
                 {desktop && badge}
-                {desktop && manage && (
-                  <Button size="small" onClick={todo("Update card")}>
-                    Update card
-                  </Button>
-                )}
-              </div>
-              {!desktop && card.expiringSoon && (
+                {desktop &&
+                  (manage ? (
+                    <Button {...updateProps} onClick={updateCard} />
+                  ) : (
+                    <LockedButton {...updateProps} reason={reason} />
+                  ))}
+              </CardRow>
+              {!desktop && badge && (
                 <p className="flex flex-wrap items-center gap-2 px-3.5 pb-3 text-caption text-text-secondary">
                   {badge}
-                  {nextInvoice &&
-                    `Update before ${dates.shortDate(nextInvoice.dueAt)}`}
+                  {pastDue
+                    ? "Bank declined the charge"
+                    : nextInvoice &&
+                      `Update before ${dates.shortDate(nextInvoice.dueAt)}`}
                 </p>
               )}
               {!desktop && manage && (
                 <div className="flex gap-2 px-3.5 pb-3.5">
-                  <Button className="flex-1" onClick={todo("Update card")}>
-                    Update card
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    className="flex-1"
-                    onClick={todo("Add backup card")}
-                  >
-                    <Plus aria-hidden />
-                    Add backup
-                  </Button>
+                  <Button {...updateProps} onClick={updateCard} />
+                  {canAddBackup && (
+                    <Button
+                      variant="secondary"
+                      className="flex-1"
+                      onClick={openBackup}
+                    >
+                      {backupLabel}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {backup && (
+                <div className="border-t border-border">
+                  {/* TODO(copy): a saved backup card is not drawn. */}
+                  <CardRow card={backup} use="Backup">
+                    {manage && (
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        onClick={openBackup}
+                      >
+                        Replace
+                      </Button>
+                    )}
+                  </CardRow>
                 </div>
               )}
             </>
@@ -425,13 +598,46 @@ function PaymentMethod() {
   );
 }
 
+function CardRow({
+  card,
+  use,
+  children,
+}: {
+  card: PaymentCard;
+  use: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-4 px-3.5 py-3.5 max-lg:gap-3 lg:px-5 lg:py-5">
+      <span
+        aria-hidden
+        className="flex h-8 min-w-12 shrink-0 items-center justify-center rounded-sm border border-border px-1.5 text-caption font-semibold text-navy"
+      >
+        {card.brand}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-medium text-text-primary">
+          {card.brand} ending in {card.last4}
+        </p>
+        <p className="text-body-small text-text-secondary">
+          Expires {expiry(card)} &nbsp;·&nbsp; {use}
+        </p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function BillingDetails() {
   const { can } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const query = useDetails();
-  const edit = can("billing.manage") && (
-    <TextButton onClick={todo("Edit billing details")}>Edit</TextButton>
+  const canEdit = can("billing.manage") || can("business.manage");
+  const edit = canEdit && (
+    <TextButton onClick={() => openDialog({ name: "billing-details" })}>
+      Edit<span className="sr-only"> billing details</span>
+    </TextButton>
   );
   return (
     <Section
@@ -450,14 +656,18 @@ function BillingDetails() {
               {billing.contactName} &nbsp;·&nbsp; {billing.contactEmail}
             </KeyValueRow>
             <KeyValueRow label="Legal name">{billing.legalName}</KeyValueRow>
-            <KeyValueRow label="Address">{billing.address}</KeyValueRow>
+            <KeyValueRow label="Address">{addressLine(billing)}</KeyValueRow>
             <KeyValueRow
               label="Tax ID"
               action={
                 !desktop &&
                 !billing.taxId &&
-                can("billing.manage") && (
-                  <TextButton onClick={todo("Add tax ID")}>
+                canEdit && (
+                  <TextButton
+                    onClick={() =>
+                      openDialog({ name: "billing-details", focus: "taxId" })
+                    }
+                  >
                     Add<span className="sr-only"> tax ID</span>
                   </TextButton>
                 )
@@ -474,8 +684,11 @@ function BillingDetails() {
   );
 }
 
+const invoiceHref = (id: string) =>
+  `/billing/invoices/${encodeURIComponent(id)}`;
+
 const pageSize = 5;
-type Filter = "all" | (typeof invoiceStatuses)[number];
+type Filter = "all" | (typeof invoiceFilters)[number];
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "paid", label: "Paid" },
@@ -484,9 +697,9 @@ const filters: { value: Filter; label: string }[] = [
 ];
 
 function Invoices() {
-  const { can, dates } = useBusiness();
+  const { business, can, dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
+  const openDialog = useOpenDialog();
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(0);
   // Mobile adds to the list, desktop turns pages.
@@ -522,7 +735,11 @@ function Invoices() {
   );
 
   const downloadAll = !!data?.total && (
-    <TextButton onClick={todo("Download invoices")}>Download all</TextButton>
+    <TextButton asChild>
+      <a href={allInvoicesPdfUrl(business.id)} download>
+        Download all
+      </a>
+    </TextButton>
   );
 
   return (
@@ -575,7 +792,7 @@ function Invoices() {
                     can("billing.manage") && (
                       <Button
                         size="small"
-                        onClick={todo("Update billing details")}
+                        onClick={() => openDialog({ name: "billing-details" })}
                       >
                         Update billing details
                       </Button>
@@ -602,9 +819,21 @@ function Invoices() {
                 {desktop ? (
                   <InvoiceTable>
                     {invoices.map((invoice) => (
-                      <TableRow key={invoice.id}>
+                      <TableRow
+                        key={invoice.id}
+                        clickable
+                        className={cn(
+                          invoice.status === "past-due" &&
+                            "bg-error-bg hover:bg-error-bg",
+                        )}
+                      >
                         <TableCell className="font-mono text-mono">
-                          {invoice.number}
+                          <Link
+                            href={invoiceHref(invoice.id)}
+                            className="row-target"
+                          >
+                            {invoice.number}
+                          </Link>
                         </TableCell>
                         <TableCell className="text-text-secondary">
                           {dates.date(invoice.issuedAt)}
@@ -626,10 +855,15 @@ function Invoices() {
                         </TableCell>
                         <TableCell className="py-1.5 text-right">
                           <IconButton
+                            asChild
                             label={`Download ${invoice.number}`}
-                            onClick={todo(`Download ${invoice.number}`)}
                           >
-                            <Download aria-hidden />
+                            <a
+                              href={invoicePdfUrl(business.id, invoice.id)}
+                              download
+                            >
+                              <Download aria-hidden />
+                            </a>
                           </IconButton>
                         </TableCell>
                       </TableRow>
@@ -640,13 +874,19 @@ function Invoices() {
                     {invoices.map((invoice) => (
                       <li
                         key={invoice.id}
-                        className="flex items-center gap-3 border-t border-border px-3.5 py-3 first:border-t-0"
+                        className={cn(
+                          "relative flex items-center gap-3 border-t border-border px-3.5 py-3 first:border-t-0",
+                          invoice.status === "past-due" && "bg-error-bg",
+                        )}
                       >
                         <RepyxMark size={20} />
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="font-mono text-mono text-text-primary">
+                          <Link
+                            href={invoiceHref(invoice.id)}
+                            className="font-mono text-mono text-text-primary outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                          >
                             {invoice.number}
-                          </span>
+                          </Link>
                           <span className="text-caption text-text-secondary">
                             {dates.date(invoice.issuedAt)} &nbsp;·&nbsp;{" "}
                             {invoice.description}
