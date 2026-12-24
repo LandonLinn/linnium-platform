@@ -12,6 +12,7 @@ export const DialogTrigger = Radix.Trigger;
 export const DialogClose = Radix.Close;
 /** Only needed when a dialog has no DialogHeader. */
 export const DialogTitle = Radix.Title;
+export const DialogDescription = Radix.Description;
 
 /**
  * Radix only returns focus to a DialogTrigger. This also covers dialogs opened
@@ -41,7 +42,9 @@ const scrim = "fixed inset-0 z-50 animate-fade-in bg-scrim";
 
 const widths = {
   small: "md:w-120",
+  confirm: "md:w-130",
   default: "md:w-140",
+  medium: "md:w-150",
   large: "md:w-160",
 };
 
@@ -85,25 +88,36 @@ export function DialogContent({
 
 /**
  * Tile color matches the stakes: error for removing or closing, warning for
- * canceling, info or neutral otherwise.
+ * canceling, info or neutral otherwise. On a phone the tile sits above the
+ * title and the sheet closes from its Cancel button.
  */
 export function DialogHeader({
   title,
   description,
   leading,
   icon,
+  mark,
   showClose = true,
 }: {
   title: ReactNode;
   description?: ReactNode;
   leading?: "neutral" | "warning" | "error" | "info";
   icon?: LucideIcon;
+  /** A brand mark in place of the status tile. */
+  mark?: ReactNode;
   showClose?: boolean;
 }) {
   const status = leading && leading !== "neutral" ? leading : undefined;
   const Icon = icon ?? toneIcon[status ?? "warning"];
   return (
-    <div className="flex shrink-0 items-start gap-3.5 px-5 pt-5 pb-3">
+    <div
+      className={cn(
+        "flex shrink-0 items-start gap-3.5 px-5 pt-5 pb-3",
+        leading &&
+          "max-md:flex-col max-md:items-stretch max-md:gap-3 max-md:px-4 max-md:pt-3",
+      )}
+    >
+      {mark}
       {leading && (
         <span
           className={cn(
@@ -126,7 +140,7 @@ export function DialogHeader({
       </div>
       {showClose && (
         <Radix.Close asChild>
-          <IconButton label="Close">
+          <IconButton label="Close" className={cn(leading && "max-md:hidden")}>
             <X aria-hidden />
           </IconButton>
         </Radix.Close>

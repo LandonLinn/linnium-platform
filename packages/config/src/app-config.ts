@@ -1,7 +1,7 @@
 // Placeholder prices and business rules, for display only (AC-10). The backend
 // owns the real values. Sources are noted beside each group.
 
-type RepyxPlan = {
+export type RepyxPlan = {
   id: string;
   name: string;
   pricePerLocation: number;
@@ -9,6 +9,12 @@ type RepyxPlan = {
   minLocations?: number;
   maxLocations?: number;
 };
+
+/** Free covers one location and Scale starts at four. */
+export const planFits = (
+  { minLocations = 0, maxLocations = Infinity }: RepyxPlan,
+  locationCount: number,
+) => locationCount >= minLocations && locationCount <= maxLocations;
 
 export const appConfig = {
   /**
@@ -43,6 +49,9 @@ export const appConfig = {
   security: {
     sessionDayChoices: [7, 14, 30, 90],
     idleMinuteChoices: [15, 30, 60],
+    /** Days until a new two-step rule starts. Figma only shows 7. */
+    twoStepStartDayChoices: [0, 7, 14, 30],
+    twoStepStartDays: 7,
   },
 
   /** HQ file, Billing rules 44:771. */
@@ -53,6 +62,9 @@ export const appConfig = {
     dataKeptAfterCancelDays: 90,
     priceChangeNoticeDays: 30,
   },
+
+  /** Invite and Transfer ownership dialogs. */
+  invites: { expireAfterDays: 7, perSend: 20 },
 
   trial: {
     lengthDays: 14,

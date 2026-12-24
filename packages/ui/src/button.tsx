@@ -55,11 +55,17 @@ export function Button({
 export function IconButton({
   className,
   label,
+  asChild,
   ...props
-}: Omit<ComponentProps<"button">, "aria-label"> & { label: string }) {
+}: Omit<ComponentProps<"button">, "aria-label"> & {
+  label: string;
+  /** For a link that looks like an icon button. */
+  asChild?: boolean;
+}) {
+  const Component = asChild ? Slot.Root : "button";
   return (
-    <button
-      type="button"
+    <Component
+      type={asChild ? undefined : "button"}
       aria-label={label}
       className={cn(
         "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors duration-100 hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-45 max-lg:size-11 [&_svg]:size-5",
