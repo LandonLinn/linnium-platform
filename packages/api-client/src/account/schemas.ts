@@ -40,11 +40,39 @@ export const meSchema = z.object({
       locationCount: z.number().int(),
       pendingInviteCount: z.number().int(),
       timeZone: z.string(),
+      /** What this person can open. Null without product access. */
+      access: z
+        .object({
+          product: z.enum(["repyx"]),
+          roleName: z.string(),
+          lastOpenedAt: date.nullable(),
+        })
+        .nullable(),
     }),
   ),
 });
 export type Me = z.infer<typeof meSchema>;
 export type Business = Me["businesses"][number];
+
+const addressFields = {
+  street: z.string(),
+  city: z.string(),
+  state: z.string(),
+  postalCode: z.string(),
+};
+
+/** Who to ask. Owners, admins and anyone who can change billing. */
+export const contactsSchema = z.object({
+  contacts: z.array(
+    z.object({
+      name: z.string(),
+      email: z.string(),
+      roleName: z.string(),
+      permissions: z.array(z.enum(permissions)),
+    }),
+  ),
+});
+export type Contact = z.infer<typeof contactsSchema>["contacts"][number];
 
 export const businessSchema = z.object({
   id: z.string(),
@@ -56,7 +84,7 @@ export const businessSchema = z.object({
   logoUrl: z.string().nullable(),
   billing: z.object({
     legalName: z.string(),
-    address: z.string(),
+    ...addressFields,
     contactName: z.string(),
     contactEmail: z.string(),
     invoiceEmail: z.string(),
@@ -64,7 +92,6 @@ export const businessSchema = z.object({
   }),
   region: z.object({
     timeZone: z.string(),
-    timeZoneName: z.string(),
     city: z.string(),
     currency: z.string(),
     dateFormat: z.enum(["month-first", "day-first"]),
@@ -73,34 +100,53 @@ export const businessSchema = z.object({
 });
 export type BusinessDetails = z.infer<typeof businessSchema>;
 
+/** Any part can be left out. Parts that are sent are replaced field by field. */
+export type BusinessChanges = Partial<
+  Pick<
+    BusinessDetails,
+    "name" | "type" | "website" | "phone" | "supportEmail"
+  > & {
+    billing: Partial<BusinessDetails["billing"]>;
+    region: Partial<Omit<BusinessDetails["region"], "city">>;
+  }
+>;
+
 export const locationSchema = z.object({
   id: z.string(),
   name: z.string(),
   isMain: z.boolean(),
-  street: z.string(),
-  city: z.string(),
-  state: z.string(),
-  postalCode: z.string(),
+  ...addressFields,
   phone: z.string().nullable(),
-  timeZoneName: z.string(),
+  timeZone: z.string(),
   products: z.array(z.enum(["repyx"])),
   status: z.enum(["active", "archived"]),
 });
 export type Location = z.infer<typeof locationSchema>;
+export type LocationInput = Omit<Location, "id" | "isMain" | "status">;
 export const locationsSchema = z.object({
   locations: z.array(locationSchema),
 });
+
+export const subscriptionStatuses = [
+  "active",
+  "trialing",
+  "past-due",
+  "canceled",
+] as const;
+export type SubscriptionStatus = (typeof subscriptionStatuses)[number];
 
 const subscriptionSchema = z.object({
   product: z.enum(["repyx"]),
   /** Matches an id in app-config `repyxPlans`. */
   planId: z.string(),
-  status: z.enum(["active", "trialing", "past-due", "canceled"]),
+  status: z.enum(subscriptionStatuses),
   interval: z.enum(["month", "year"]),
   pricePerLocation: cents,
   locationCount: z.number().int(),
   total: cents,
   renewsAt: date,
+  /** Set when it is canceled but still paid for until this date. */
+  endsAt: date.nullable(),
   addOns: z.array(z.object({ name: z.string(), amount: cents })),
 });
 export type Subscription = z.infer<typeof subscriptionSchema>;
@@ -108,7 +154,10 @@ export type Subscription = z.infer<typeof subscriptionSchema>;
 export const productsSchema = z.object({
   products: z.array(
     z.object({
-      subscription: subscriptionSchema,
+      product: z.enum(["repyx"]),
+      status: z.enum(subscriptionStatuses),
+      /** Null for roles without `billing.view`. */
+      subscription: subscriptionSchema.nullable(),
       /** Null when nothing has reported yet. */
       operational: z.boolean().nullable(),
       updates: z.array(
@@ -126,24 +175,62 @@ export const productsSchema = z.object({
 });
 export type Products = z.infer<typeof productsSchema>;
 
+const cardSchema = z.object({
+  brand: z.string(),
+  last4: z.string(),
+  expMonth: z.number().int(),
+  expYear: z.number().int(),
+  expiringSoon: z.boolean(),
+});
+export type PaymentCard = z.infer<typeof cardSchema>;
+
 export const billingSchema = z.object({
   nextInvoice: z.object({ amount: cents, dueAt: date }).nullable(),
   monthlyTotal: cents,
   balanceDue: cents,
-  paymentMethod: z
+  /**
+   * Set after a failed charge. Retry and grace period dates follow from
+   * `declinedAt` and the billing rules in app-config.
+   */
+  pastDue: z
     .object({
-      brand: z.string(),
-      last4: z.string(),
-      expMonth: z.number().int(),
-      expYear: z.number().int(),
-      expiringSoon: z.boolean(),
+      invoiceId: z.string(),
+      amount: cents,
+      declinedAt: date,
+      /** Who got the payment failed email. */
+      emailed: z.array(z.object({ name: z.string(), email: z.string() })),
     })
     .nullable(),
+  paymentMethod: cardSchema.nullable(),
+  /** Charged when the main card is declined. */
+  backupPaymentMethod: cardSchema.nullable(),
   subscriptions: z.array(subscriptionSchema),
 });
 export type Billing = z.infer<typeof billingSchema>;
 
-export const invoiceStatuses = ["paid", "due", "refunded"] as const;
+/** What changing plan costs today. The backend does the proration. */
+export const planPreviewSchema = z.object({
+  /** The new plan for the rest of this billing period. */
+  charge: cents,
+  /** Unused time on the current plan. */
+  credit: cents,
+  periodStart: date,
+  periodEnd: date,
+  dueToday: cents,
+  /** Left over when the credit is larger. Comes off later invoices. */
+  creditLeft: cents,
+  nextInvoice: z.object({ amount: cents, dueAt: date }),
+});
+
+/** Lets the browser hand a card to the payment processor, never to us. */
+export const cardSetupSchema = z.object({
+  provider: z.enum(["mock", "stripe"]),
+  clientSecret: z.string(),
+});
+
+/** The filters on the invoice list. "due" also returns past due invoices. */
+export const invoiceFilters = ["paid", "due", "refunded"] as const;
+export const invoiceStatuses = ["paid", "due", "past-due", "refunded"] as const;
 export const invoiceSchema = z.object({
   id: z.string(),
   number: z.string(),
@@ -154,6 +241,35 @@ export const invoiceSchema = z.object({
   status: z.enum(invoiceStatuses),
 });
 export type Invoice = z.infer<typeof invoiceSchema>;
+const invoicePartySchema = z.object({
+  name: z.string(),
+  addressLines: z.array(z.string()),
+  email: z.string(),
+});
+export const invoiceDetailSchema = invoiceSchema.extend({
+  dueAt: date,
+  paidAt: date.nullable(),
+  period: z.object({ from: date, to: date }).nullable(),
+  card: z.object({ brand: z.string(), last4: z.string() }).nullable(),
+  receiptNumber: z.string().nullable(),
+  from: invoicePartySchema,
+  billTo: invoicePartySchema,
+  lines: z.array(
+    z.object({
+      title: z.string(),
+      details: z.array(z.string()),
+      quantity: z.number().int(),
+      unitPrice: cents,
+      amount: cents,
+    }),
+  ),
+  subtotal: cents,
+  total: cents,
+  amountPaid: cents,
+  amountDue: cents,
+  history: z.array(z.object({ at: date, text: z.string() })),
+});
+export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
 export const invoicesSchema = z.object({
   invoices: z.array(invoiceSchema),
   total: z.number().int(),
@@ -193,23 +309,34 @@ export const teamSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
+      /** Only custom roles have one. */
+      description: z.string().nullable(),
       isCustom: z.boolean(),
       permissions: z.array(z.enum(permissions)),
     }),
   ),
+  /** The roles inside each product that can be given out here. */
+  productRoles: z.object({ repyx: z.array(z.string()) }),
 });
+export type ProductAccess = z.infer<typeof productAccessSchema>;
 export type Team = z.infer<typeof teamSchema>;
 export type Member = Team["members"][number];
 export type Role = Team["roles"][number];
 
 export const securityRulesSchema = z.object({
   requireTwoStep: z.boolean(),
+  /** From this moment on. Null when it is not required. */
+  twoStepStartsAt: date.nullable(),
   googleSignIn: z.boolean(),
   sessionDays: z.number().int(),
   /** Null means people are never signed out for inactivity. */
   idleMinutes: z.number().int().nullable(),
 });
 export type SecurityRules = z.infer<typeof securityRulesSchema>;
+/** `emailMissing` sends setup steps to everyone without two-step. */
+export type SecurityRuleChanges = Partial<SecurityRules> & {
+  emailMissing?: boolean;
+};
 
 export const securitySchema = z.object({
   me: z.object({
@@ -225,7 +352,9 @@ export const securitySchema = z.object({
   twoStepCoverage: z.object({
     on: z.number().int(),
     total: z.number().int(),
-    missing: z.array(z.string()),
+    missing: z.array(
+      z.object({ name: z.string(), email: z.string(), roleName: z.string() }),
+    ),
   }),
   lastChange: z
     .object({ at: date, summary: z.string(), shortSummary: z.string() })

@@ -8,6 +8,7 @@
     "./internal": "./src/internal/index.ts",
     "./account/mock": "./src/account/mock.ts",
     "./internal/mock": "./src/internal/mock.ts",
+    "./invites": "./src/invites.ts",
     "./client": "./src/client.ts",
     "./server": "./src/server.ts"
   },

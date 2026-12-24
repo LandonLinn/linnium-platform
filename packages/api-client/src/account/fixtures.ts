@@ -34,12 +34,14 @@ export const roles: Role[] = [
   {
     id: "owner",
     name: "Owner",
+    description: null,
     isCustom: false,
     permissions: [...permissions],
   },
   {
     id: "admin",
     name: "Admin",
+    description: null,
     isCustom: false,
     permissions: allow(
       "products.open",
@@ -53,18 +55,22 @@ export const roles: Role[] = [
   {
     id: "billing",
     name: "Billing",
+    description: null,
     isCustom: false,
     permissions: allow("products.open", "billing.view", "billing.manage"),
   },
   {
     id: "member",
     name: "Member",
+    description: null,
     isCustom: false,
     permissions: allow("products.open"),
   },
   {
     id: "office-manager",
     name: "Office manager",
+    description:
+      "Handles scheduling and new staff. No plan or payment changes.",
     isCustom: true,
     permissions: allow("products.open", "billing.view", "team.invite"),
   },
@@ -80,7 +86,7 @@ export const locations: Location[] = [
     state: "GA",
     postalCode: "30303",
     phone: "(404) 555-0142",
-    timeZoneName: "Eastern Time",
+    timeZone: "America/New_York",
     products: ["repyx"],
     status: "active",
   },
@@ -93,7 +99,7 @@ export const locations: Location[] = [
     state: "GA",
     postalCode: "30030",
     phone: "(404) 555-0187",
-    timeZoneName: "Eastern Time",
+    timeZone: "America/New_York",
     products: ["repyx"],
     status: "active",
   },
@@ -109,7 +115,10 @@ export const businessDetails: BusinessDetails = {
   logoUrl: null,
   billing: {
     legalName: "Northside Fitness LLC",
-    address: "123 Peachtree St NE, Atlanta, GA 30303",
+    street: "123 Peachtree St NE",
+    city: "Atlanta",
+    state: "GA",
+    postalCode: "30303",
     contactName: "Jamie Parker",
     contactEmail: "jamie@northsidefit.com",
     invoiceEmail: "billing@northsidefit.com",
@@ -117,7 +126,6 @@ export const businessDetails: BusinessDetails = {
   },
   region: {
     timeZone: "America/New_York",
-    timeZoneName: "Eastern Time",
     city: "Atlanta",
     currency: "USD",
     dateFormat: "month-first",
@@ -134,12 +142,15 @@ export const subscription: Subscription = {
   locationCount: locations.length,
   total: perLocation * locations.length,
   renewsAt: et("2027-01-01T00:00:00"),
+  endsAt: null,
   addOns: [],
 };
 
 export const products: Products = {
   products: [
     {
+      product: "repyx",
+      status: subscription.status,
       subscription,
       operational: true,
       updates: [
@@ -171,6 +182,7 @@ export const billing: Billing = {
   nextInvoice: { amount: subscription.total, dueAt: subscription.renewsAt },
   monthlyTotal: subscription.total,
   balanceDue: 0,
+  pastDue: null,
   paymentMethod: {
     brand: "Visa",
     last4: "4242",
@@ -178,6 +190,7 @@ export const billing: Billing = {
     expYear: 2027,
     expiringSoon: true,
   },
+  backupPaymentMethod: null,
   subscriptions: [subscription],
 };
 
@@ -264,6 +277,7 @@ export const team: Team = {
     },
   ],
   roles,
+  productRoles: { repyx: ["Manager", "Front desk", "Coach"] },
 };
 
 export const security: Security = {
@@ -278,11 +292,18 @@ export const security: Security = {
   },
   rules: {
     requireTwoStep: false,
+    twoStepStartsAt: null,
     googleSignIn: true,
     sessionDays: 30,
     idleMinutes: 30,
   },
-  twoStepCoverage: { on: 3, total: 4, missing: ["Alex Kim"] },
+  twoStepCoverage: {
+    on: 3,
+    total: 4,
+    missing: [
+      { name: "Alex Kim", email: "alex@northsidefit.com", roleName: "Billing" },
+    ],
+  },
   lastChange: {
     at: et("2026-11-20T11:00:00"),
     summary: "Google sign-in turned on by Jamie",
@@ -470,6 +491,29 @@ const olderSignIns = Array.from({ length: 12 }, (_, index) => {
     ),
   ];
 }).flat();
+
+const sam = { name: "Sam Ortiz", email: "sam.ortiz@northsidefit.com" };
+
+/** What the sample Member sees. The owner's log has none of this. */
+export const memberActivity: ActivityEvent[] = [
+  ["2026-12-18T09:40:00", "signed in from Chrome on Windows", "security"],
+  ["2026-12-17T18:12:00", "signed in from Safari on iPhone", "security"],
+  [
+    "2026-12-17T10:05:00",
+    "joined Northside Fitness as a Member, with Repyx access as Coach",
+    "team",
+  ],
+].map(([local = "", text = "", area], index) => ({
+  id: `evt_member${index}`,
+  at: et(local),
+  actor: { ...sam, roleName: "Member" },
+  text: [{ text, strong: false }],
+  area: area as ActivityEvent["area"],
+  product: "all",
+  change: null,
+  device: null,
+  location: null,
+}));
 
 /** Newest first. Every event falls inside the last 30 days. */
 export const activity: ActivityEvent[] = [

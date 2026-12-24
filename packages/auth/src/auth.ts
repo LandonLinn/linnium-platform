@@ -21,6 +21,19 @@ export type Session = {
   mockRole: string | null;
 };
 
+/** How the app reaches the invite endpoints. Passed in, so this package does not depend on the API client. */
+export type InviteCalls = {
+  get: (token: string) => Promise<{
+    status: "open" | "expired";
+    email: string;
+    roleId: string;
+  } | null>;
+  accept: (
+    token: string,
+    person: { name: string; email: string; accessToken: string | null },
+  ) => Promise<boolean>;
+};
+
 type CookieJar = { get(name: string): { value: string } | undefined };
 
 const MINUTE = 60;
@@ -54,6 +67,14 @@ const signInBody = z.object({
   turnstileToken: z.string().max(4096).optional(),
   mockRole: z.enum(accountRoles).optional(),
 });
+const inviteBody = z.object({
+  token: z.string().min(1).max(512),
+  name: z.string().trim().min(1).max(100),
+  password: z.string().min(8).max(256),
+  agreed: z.literal(true),
+  turnstileToken: z.string().max(4096).optional(),
+});
+const joinBody = inviteBody.pick({ token: true });
 const twoStepBody = z.object({ code: z.string().regex(/^\d{6}$/) });
 
 function fail(code: string, status: number) {
@@ -80,8 +101,8 @@ export function createAuth({
   app: "account" | "internal";
   /** Paths that work signed out. Each one also covers what is below it. */
   publicPaths: string[];
-  /** Who the mock session signs in as. */
-  mockName: string;
+  /** Who the mock session signs in as, for each role. */
+  mockName: (role: string) => string;
 }) {
   const isStaffApp = app === "internal";
   const cognito = createCognito(isStaffApp ? "COGNITO_STAFF" : "COGNITO");
@@ -132,10 +153,11 @@ export function createAuth({
     email: string,
     role: string,
     remember = false,
+    person = mockName(role),
   ) {
     response.cookies.set(
       names.mock,
-      seal(names.mock, { email, name: mockName, role }, REMEMBER_FOR),
+      seal(names.mock, { email, name: person, role }, REMEMBER_FOR),
       { ...options, maxAge: remember ? REMEMBER_FOR : undefined },
     );
   }
@@ -286,6 +308,73 @@ export function createAuth({
     return response;
   }
 
+  /** POST: makes a sign-in from an invite, joins the business and signs in. */
+  async function acceptInvite(request: NextRequest, invites: InviteCalls) {
+    if (!isSameOrigin(request)) return fail("forbidden", 403);
+    const body = inviteBody.safeParse(await readJson(request));
+    if (!body.success) return fail("invalid-request", 400);
+    const { token, name: person, password, turnstileToken } = body.data;
+    if (!(await passesTurnstile(turnstileToken))) return fail("bot-check", 400);
+
+    const invite = await invites.get(token);
+    if (invite?.status !== "open") return fail("invite", 410);
+    const { email } = invite;
+
+    if (isMockAuth()) {
+      if (
+        !(await invites.accept(token, {
+          name: person,
+          email,
+          accessToken: null,
+        }))
+      ) {
+        return fail("invite", 410);
+      }
+      const response = NextResponse.json({ status: "joined" });
+      setMock(response, email, invite.roleId, false, person);
+      return response;
+    }
+
+    const created = await cognito.signUpInvited({
+      email,
+      name: person,
+      password,
+      inviteToken: token,
+    });
+    if (created !== "created") return fail(created, 400);
+    const result = await cognito.signInWithPassword(email, password);
+    if (result.status !== "signed-in") return fail("unsupported", 401);
+    const { accessToken } = result.tokens;
+    if (!(await invites.accept(token, { name: person, email, accessToken }))) {
+      return fail("invite", 410);
+    }
+    const response = NextResponse.json({ status: "joined" });
+    setTokens(response, result.tokens, false);
+    return response;
+  }
+
+  /** POST: someone who already has a sign-in joins the business. */
+  async function joinWithInvite(request: NextRequest, invites: InviteCalls) {
+    if (!isSameOrigin(request)) return fail("forbidden", 403);
+    const body = joinBody.safeParse(await readJson(request));
+    if (!body.success) return fail("invalid-request", 400);
+    const session = await readSession(request.cookies);
+    if (!session) return fail("unauthenticated", 401);
+    const invite = await invites.get(body.data.token);
+    if (invite?.status !== "open") return fail("invite", 410);
+    if (invite.email.toLowerCase() !== session.email.toLowerCase()) {
+      return fail("other-email", 403);
+    }
+    if (!(await invites.accept(body.data.token, session))) {
+      return fail("invite", 410);
+    }
+    const response = NextResponse.json({ status: "joined" });
+    if (isMockAuth()) {
+      setMock(response, session.email, invite.roleId, false, session.name);
+    }
+    return response;
+  }
+
   const callbackUrl = () =>
     `${requireEnv("NEXT_PUBLIC_INTERNAL_URL")}/api/auth/callback`;
 
@@ -410,6 +499,8 @@ export function createAuth({
     startSso,
     ssoCallback,
     signOut,
+    acceptInvite,
+    joinWithInvite,
     /** For route handlers. */
     readSession: (request: NextRequest) => readSession(request.cookies),
     /** For server components. */

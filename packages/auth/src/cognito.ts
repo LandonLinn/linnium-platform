@@ -4,6 +4,7 @@ import {
   InitiateAuthCommand,
   RespondToAuthChallengeCommand,
   RevokeTokenCommand,
+  SignUpCommand,
   type AuthenticationResultType,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { CognitoJwtVerifier } from "aws-jwt-verify";
@@ -73,6 +74,15 @@ const claims = z.object({
   "cognito:groups": z.array(z.string()).optional(),
 });
 
+export type SignUpResult =
+  | "created"
+  /** The email already has a sign-in. */
+  | "has-sign-in"
+  /** It breaks the pool's password rules. */
+  | "password"
+  /** The backend's pre sign-up check refused the invite. */
+  | "invite";
+
 export type CognitoClient = ReturnType<typeof createCognito>;
 
 /** `envPrefix` picks the app client: customers and staff have separate ones. */
@@ -123,6 +133,45 @@ export function createCognito(envPrefix: "COGNITO" | "COGNITO_STAFF") {
 
   return {
     clientId,
+
+    /**
+     * Creates a customer from an invite. A pre sign-up trigger in the backend
+     * checks `inviteToken` and confirms the email, since the invite proves it.
+     */
+    async signUpInvited(person: {
+      email: string;
+      name: string;
+      password: string;
+      inviteToken: string;
+    }): Promise<SignUpResult> {
+      try {
+        await cognito().send(
+          new SignUpCommand({
+            ClientId: clientId(),
+            Username: person.email,
+            Password: person.password,
+            SecretHash: secretHash(person.email),
+            UserAttributes: [
+              { Name: "email", Value: person.email },
+              { Name: "name", Value: person.name },
+            ],
+            ClientMetadata: { inviteToken: person.inviteToken },
+          }),
+        );
+        return "created";
+      } catch (error) {
+        switch (error instanceof Error ? error.name : "") {
+          case "UsernameExistsException":
+            return "has-sign-in";
+          case "InvalidPasswordException":
+            return "password";
+          case "UserLambdaValidationException":
+            return "invite";
+          default:
+            throw error;
+        }
+      }
+    },
 
     async signInWithPassword(
       email: string,

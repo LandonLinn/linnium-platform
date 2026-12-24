@@ -8,5 +8,5 @@ export const auth = createAuth({
     "/api/health",
     ...(process.env.NODE_ENV === "development" ? ["/dev"] : []),
   ],
-  mockName: "Landon Linn",
+  mockName: () => "Landon Linn",
 });
