@@ -42,7 +42,6 @@ type Product = ProductsData["products"][number];
 export function Products() {
   const { business } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
   const query = useProducts();
   return (
     <Page
@@ -53,13 +52,13 @@ export function Products() {
           : `The Linnium products ${business.name} uses. One sign-in, one bill and one team list.`
       }
       actions={
-        desktop && (
-          <Button
-            variant="secondary"
-            onClick={todo("System status", "needs a link")}
-          >
-            <ArrowUpRight aria-hidden />
-            System status
+        desktop &&
+        links.systemStatus && (
+          <Button asChild variant="secondary">
+            <ExternalLink href={links.systemStatus}>
+              <ArrowUpRight aria-hidden />
+              System status
+            </ExternalLink>
           </Button>
         )
       }
@@ -101,7 +100,6 @@ function RepyxDetails({
 }) {
   const { can, dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
   const team = useTeam().data;
   const withAccess = team?.members.filter(({ access }) => access).length;
   const openRepyx = (
@@ -199,11 +197,6 @@ function RepyxDetails({
               Change plan
             </SectionLink>
           )}
-          {can("account.own") && (
-            <TextButton onClick={todo("Export your data", "needs a design")}>
-              {desktop ? "Export your data" : "Export data"}
-            </TextButton>
-          )}
           <TextButton asChild>
             <ExternalLink href={links.helpCenter}>
               {desktop ? "Help center" : "Help"}
@@ -285,7 +278,7 @@ function LocationsUsing({
                   </div>
                 </li>
               ))}
-            {can("billing.manage") && (
+            {can("business.manage") && (
               <li className={line}>
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-border-strong text-text-secondary max-lg:size-8">
                   <Plus aria-hidden className="size-5" />
@@ -382,16 +375,19 @@ function WhoCanOpen() {
 function Updates({ updates }: { updates: Product["updates"] }) {
   const { dates } = useBusiness();
   const desktop = useDesktop();
-  const todo = useTodo();
   return (
     <Section
       title="What’s new in Repyx"
       className="lg:flex-1"
       action={
-        <TextButton onClick={todo("What’s new in Repyx", "needs a link")}>
-          {desktop ? "All updates" : "All"}
-          <ArrowUpRight aria-hidden />
-        </TextButton>
+        links.whatsNew && (
+          <TextButton asChild>
+            <ExternalLink href={links.whatsNew}>
+              {desktop ? "All updates" : "All"}
+              <ArrowUpRight aria-hidden />
+            </ExternalLink>
+          </TextButton>
+        )
       }
     >
       {updates.length === 0 ? (

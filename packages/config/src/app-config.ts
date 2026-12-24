@@ -28,8 +28,22 @@ export const appConfig = {
       minLocations: 4,
     },
   ] satisfies RepyxPlan[],
-  /** Account file, Change plan dialog 10:792. Not confirmed for the new lineup. */
-  yearlyMonthsFree: 2,
+  /**
+   * Paying yearly may get a discount, never free months (Dec 24, 2026). The
+   * size is not decided. Null hides every mention of a discount.
+   */
+  yearlyDiscountPercent: null as number | null,
+  /**
+   * Not decided: whether plans limit or charge for staff. Null hides every
+   * mention of it. See docs/open-items.md.
+   */
+  staffPricing: null as string | null,
+
+  /** Security page. 30 days and 30 minutes are the defaults (Dec 24, 2026). */
+  security: {
+    sessionDayChoices: [7, 14, 30, 90],
+    idleMinuteChoices: [15, 30, 60],
+  },
 
   /** HQ file, Billing rules 44:771. */
   billing: {

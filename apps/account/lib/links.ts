@@ -1,6 +1,15 @@
 import { siteUrl, urls } from "@linnium/config/urls";
 
+// Null links have no page yet, so whatever points at them stays hidden. Fill
+// one in to show it. Each is described in docs/open-items.md.
+const notReady = {
+  systemStatus: null as string | null,
+  whatsNew: null as string | null,
+  aboutRoles: null as string | null,
+};
+
 export const links = {
+  ...notReady,
   repyx: urls.repyxApp,
   helpCenter: urls.help,
   privacy: siteUrl("/legal/privacy"),

@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { ExternalLink } from "@/components/external";
 import { links } from "@/lib/links";
 import { useDesktop } from "@/lib/use-desktop";
-import { useTodo } from "@/lib/todo";
 
 /** Page title, sections and footer with the spacing every page shares. */
 export function Page({
@@ -27,17 +26,12 @@ export function Page({
   children: ReactNode;
 }) {
   const desktop = useDesktop();
-  const todo = useTodo();
   const linkClass =
     "relative rounded-xs hover:underline max-lg:before:absolute max-lg:before:-inset-x-2 max-lg:before:-inset-y-3";
-  const status = (
-    <button
-      type="button"
-      className={linkClass}
-      onClick={todo("System status", "needs a link")}
-    >
+  const status = links.systemStatus && (
+    <ExternalLink href={links.systemStatus} className={linkClass}>
       Status
-    </button>
+    </ExternalLink>
   );
   const footerLinks = (
     <>

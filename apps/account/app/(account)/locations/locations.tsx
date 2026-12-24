@@ -41,8 +41,7 @@ export function Locations() {
   const todo = useTodo();
   const query = useLocations();
   const subscription = useProducts().data?.products[0]?.subscription;
-  // Adding a location changes the bill, so it needs the billing permission.
-  const manage = can("billing.manage");
+  const manage = can("business.manage");
   return (
     <Page
       title="Locations"

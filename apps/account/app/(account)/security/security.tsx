@@ -6,6 +6,7 @@ import {
   type Security,
   type SecurityRules,
 } from "@linnium/api-client/account";
+import { appConfig } from "@linnium/config/app-config";
 import {
   Avatar,
   Badge,
@@ -272,12 +273,9 @@ function YourSignIn({ me }: { me: Security["me"] }) {
   );
 }
 
-// TODO: the choices besides 30 days and Off are placeholders. The designs
-// only show the selected value.
-const sessionChoices = [7, 14, 30, 90];
-const idleChoices = [15, 30, 60];
+const { sessionDayChoices, idleMinuteChoices } = appConfig.security;
 
-function withCurrent(choices: number[], current: number | null) {
+function withCurrent(choices: readonly number[], current: number | null) {
   const all = new Set(current === null ? choices : [...choices, current]);
   return [...all].sort((a, b) => a - b);
 }
@@ -384,7 +382,7 @@ function Rules({ data }: { data: Security }) {
               what: "the sign-in length",
             })
           }
-          options={withCurrent(sessionChoices, rules.sessionDays).map(
+          options={withCurrent(sessionDayChoices, rules.sessionDays).map(
             (days) => ({ value: String(days), label: plural(days, "day") }),
           )}
         />
@@ -411,10 +409,12 @@ function Rules({ data }: { data: Security }) {
           }
           options={[
             { value: "off", label: "Off" },
-            ...withCurrent(idleChoices, rules.idleMinutes).map((minutes) => ({
-              value: String(minutes),
-              label: plural(minutes, "minute"),
-            })),
+            ...withCurrent(idleMinuteChoices, rules.idleMinutes).map(
+              (minutes) => ({
+                value: String(minutes),
+                label: plural(minutes, "minute"),
+              }),
+            ),
           ]}
         />
       </SettingRow>

@@ -1,11 +1,10 @@
 "use client";
 
 import { cn, initialsOf, PopoverClose, PopoverContent } from "@linnium/ui";
-import { Check, Plus, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useBusiness } from "@/components/business-provider";
 import { plural } from "@/lib/format";
-import { useTodo } from "@/lib/todo";
 import { MenuRow } from "./menu-row";
 
 export const describeBusiness = (business: {
@@ -40,7 +39,6 @@ export function BusinessSwitcherContent({
   align?: "start" | "center";
 }) {
   const { me, business, select } = useBusiness();
-  const todo = useTodo();
   return (
     <PopoverContent label="Your businesses" align={align} className="w-75">
       <div className="overflow-y-auto">
@@ -86,14 +84,6 @@ export function BusinessSwitcherContent({
           })}
         </ul>
         <div className="border-t border-border py-1.5">
-          <PopoverClose asChild>
-            <MenuRow
-              icon={Plus}
-              onClick={todo("Add a business", "needs a design")}
-            >
-              Add a business
-            </MenuRow>
-          </PopoverClose>
           <PopoverClose asChild>
             <MenuRow icon={SlidersHorizontal} asChild>
               <Link href="/business">Business details</Link>

@@ -23,7 +23,6 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
-  Bell,
   Building,
   Check,
   ChevronRight,
@@ -44,7 +43,6 @@ import { useBusiness } from "@/components/business-provider";
 import { ExternalLink } from "@/components/external";
 import { hostOf, links } from "@/lib/links";
 import { keys, useNotifications, useProducts } from "@/lib/queries";
-import { useTodo } from "@/lib/todo";
 import { MenuRow } from "./menu-row";
 import { useSignOut } from "./sign-out";
 
@@ -196,7 +194,6 @@ export function NotificationsContent() {
   const { business } = useBusiness();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const todo = useTodo();
   const { data, error, isPending, refetch } = useNotifications();
   const items = data?.notifications ?? [];
   const unread = items.filter(({ read }) => !read);
@@ -278,10 +275,7 @@ export function NotificationsContent() {
           </>
         )}
       </div>
-      <div className="flex shrink-0 items-center justify-between border-t border-border bg-surface-subtle px-4 py-2.5">
-        <TextButton onClick={todo("Notification settings", "needs a design")}>
-          Notification settings
-        </TextButton>
+      <div className="flex shrink-0 items-center justify-end border-t border-border bg-surface-subtle px-4 py-2.5">
         <PopoverClose asChild>
           <TextButton asChild>
             <Link href="/activity">
@@ -302,7 +296,6 @@ export function ProfileContent({
   onSwitchBusiness: () => void;
 }) {
   const { me } = useBusiness();
-  const todo = useTodo();
   const { signOut, pending } = useSignOut();
   const switching = useRef(false);
   return (
@@ -333,14 +326,6 @@ export function ProfileContent({
           <PopoverClose asChild>
             <MenuRow icon={ShieldCheck} asChild>
               <Link href="/security">Your sign-in and security</Link>
-            </MenuRow>
-          </PopoverClose>
-          <PopoverClose asChild>
-            <MenuRow
-              icon={Bell}
-              onClick={todo("Notification settings", "needs a design")}
-            >
-              Notification settings
             </MenuRow>
           </PopoverClose>
           {me.businesses.length > 1 && (
@@ -389,7 +374,6 @@ export function ProfileContent({
 /** Menu / Help */
 export function HelpContent() {
   const { me, business } = useBusiness();
-  const todo = useTodo();
   const { data } = useProducts();
   const operational = data?.products.every((product) => product.operational);
   return (
@@ -425,26 +409,28 @@ export function HelpContent() {
               </ExternalLink>
             </MenuRow>
           </PopoverClose>
-          <PopoverClose asChild>
-            <MenuRow
-              icon={History}
-              trailing={
-                operational && <Badge tone="success">Operational</Badge>
-              }
-              onClick={todo("System status", "needs a link")}
-            >
-              System status
-            </MenuRow>
-          </PopoverClose>
-          <PopoverClose asChild>
-            <MenuRow
-              icon={Sparkle}
-              trailing={<External />}
-              onClick={todo("What’s new", "needs a link")}
-            >
-              What’s new
-            </MenuRow>
-          </PopoverClose>
+          {links.systemStatus && (
+            <PopoverClose asChild>
+              <MenuRow
+                icon={History}
+                trailing={
+                  operational && <Badge tone="success">Operational</Badge>
+                }
+                asChild
+              >
+                <ExternalLink href={links.systemStatus}>
+                  System status
+                </ExternalLink>
+              </MenuRow>
+            </PopoverClose>
+          )}
+          {links.whatsNew && (
+            <PopoverClose asChild>
+              <MenuRow icon={Sparkle} trailing={<External />} asChild>
+                <ExternalLink href={links.whatsNew}>What’s new</ExternalLink>
+              </MenuRow>
+            </PopoverClose>
+          )}
         </div>
       </div>
       <p className="shrink-0 border-t border-border bg-surface-subtle px-3.5 py-2.5 text-caption text-text-secondary">

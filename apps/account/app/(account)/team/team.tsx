@@ -1,9 +1,9 @@
 "use client";
 
 import {
-  permissions,
+  rolePermissions,
   type Member,
-  type Permission,
+  type RolePermission,
   type Role,
   type Team,
 } from "@linnium/api-client/account";
@@ -49,9 +49,11 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import { useBusiness } from "@/components/business-provider";
+import { ExternalLink } from "@/components/external";
 import { Page } from "@/components/page";
 import { Async, RowsSkeleton, Section } from "@/components/section";
 import { endSentence, plural } from "@/lib/format";
+import { links } from "@/lib/links";
 import { planCopy } from "@/lib/plan-copy";
 import { useTeam } from "@/lib/queries";
 import { useTodo } from "@/lib/todo";
@@ -178,13 +180,13 @@ function Members({ team }: { team: Team }) {
               Invite teammate
             </Button>
           )}
-          <Button
-            size="small"
-            variant="ghost"
-            onClick={todo("Learn about roles", "needs a link")}
-          >
-            Learn about roles
-          </Button>
+          {links.aboutRoles && (
+            <Button asChild size="small" variant="ghost">
+              <ExternalLink href={links.aboutRoles}>
+                Learn about roles
+              </ExternalLink>
+            </Button>
+          )}
         </>
       }
     >
@@ -421,7 +423,7 @@ function MemberRow({
 
 // TODO(copy): Figma only has this line for Office manager ("Can view plans and
 // invoices, and invite and remove people."). The rest follow its pattern.
-const abilities: Record<Permission, string | null> = {
+const abilities: Record<RolePermission, string | null> = {
   "products.open": null,
   "billing.view": "view plans and invoices",
   "billing.manage": "change plans and payment method",
@@ -432,7 +434,9 @@ const abilities: Record<Permission, string | null> = {
 };
 
 function describeRole(role: Role) {
-  const list = role.permissions.flatMap((name) => abilities[name] ?? []);
+  const list = rolePermissions
+    .filter((name) => role.permissions.includes(name))
+    .flatMap((name) => abilities[name] ?? []);
   if (list.length === 0) return "Can sign in to the products they have.";
   if (list.length === 1) return `Can ${list[0]}.`;
   return `Can ${list.slice(0, -1).join(", ")}, and ${list.at(-1)}.`;
@@ -619,7 +623,7 @@ function Invites({ team }: { team: Team }) {
   );
 }
 
-const permissionNames: Record<Permission, string> = {
+const permissionNames: Record<RolePermission, string> = {
   "products.open": "Sign in to the products they have access to",
   "billing.view": "View plans and invoices",
   "billing.manage": "Change plans and payment method",
@@ -667,7 +671,7 @@ function Roles({ team }: { team: Team }) {
   if (!desktop) {
     const role = roleOf(team, roleId) ?? team.roles[0];
     if (!role) return null;
-    const ordered = [...permissions].sort(
+    const ordered = [...rolePermissions].sort(
       (a, b) =>
         Number(role.permissions.includes(b)) -
         Number(role.permissions.includes(a)),
@@ -785,7 +789,7 @@ function Roles({ team }: { team: Team }) {
           </tr>
         </TableHeader>
         <tbody>
-          {permissions.map((name) => (
+          {rolePermissions.map((name) => (
             <TableRow key={name}>
               <th
                 scope="row"

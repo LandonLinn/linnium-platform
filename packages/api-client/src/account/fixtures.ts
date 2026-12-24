@@ -28,7 +28,7 @@ const plan = appConfig.repyxPlans.find(({ id }) => id === "base")!;
 const perLocation = plan.pricePerLocation * 100;
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-const rolePermissions = (...list: Permission[]) => list;
+const allow = (...list: Permission[]) => list;
 
 export const roles: Role[] = [
   {
@@ -41,39 +41,32 @@ export const roles: Role[] = [
     id: "admin",
     name: "Admin",
     isCustom: false,
-    permissions: rolePermissions(
+    permissions: allow(
       "products.open",
       "billing.view",
       "team.invite",
       "team.roles",
       "security.manage",
+      "business.manage",
     ),
   },
   {
     id: "billing",
     name: "Billing",
     isCustom: false,
-    permissions: rolePermissions(
-      "products.open",
-      "billing.view",
-      "billing.manage",
-    ),
+    permissions: allow("products.open", "billing.view", "billing.manage"),
   },
   {
     id: "member",
     name: "Member",
     isCustom: false,
-    permissions: rolePermissions("products.open"),
+    permissions: allow("products.open"),
   },
   {
     id: "office-manager",
     name: "Office manager",
     isCustom: true,
-    permissions: rolePermissions(
-      "products.open",
-      "billing.view",
-      "team.invite",
-    ),
+    permissions: allow("products.open", "billing.view", "team.invite"),
   },
 ];
 
@@ -287,7 +280,7 @@ export const security: Security = {
     requireTwoStep: false,
     googleSignIn: true,
     sessionDays: 30,
-    idleMinutes: null,
+    idleMinutes: 30,
   },
   twoStepCoverage: { on: 3, total: 4, missing: ["Alex Kim"] },
   lastChange: {

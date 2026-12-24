@@ -28,9 +28,11 @@ export const planCopy = {
   /** Figma: "Your Studio plan includes 3 locations in Repyx...". */
   addLocationLong: (subscription: Subscription) =>
     `Each location you use in Repyx adds ${shortMoney(subscription.pricePerLocation)} a ${subscription.interval} on the ${planName(subscription.planId)} plan.`,
-  /** Figma: "Your Studio plan includes unlimited staff seats, so ...". */
-  teamBill:
-    "Repyx is priced per location, so adding people does not change your bill.",
+  /**
+   * Figma: "Your Studio plan includes unlimited staff seats, so ...". Blank
+   * until Landon decides what staff cost.
+   */
+  teamBill: appConfig.staffPricing,
   /** Figma: "...and you choose what they can see. Studio includes unlimited staff." */
   teamEmpty:
     "Invite your managers, front desk and coaches. Each person gets their own sign-in, and you choose what they can see.",

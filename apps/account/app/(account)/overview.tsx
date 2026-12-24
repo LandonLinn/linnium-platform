@@ -119,7 +119,6 @@ function CardExpiring() {
 
 function YourProducts() {
   const desktop = useDesktop();
-  const todo = useTodo();
   const query = useProducts();
   return (
     <section
@@ -163,14 +162,6 @@ function YourProducts() {
               When Linnium launches a new product for your business, it will
               appear here and use this account and payment method.
             </p>
-            <Button
-              size="small"
-              variant="secondary"
-              className="mt-auto"
-              onClick={todo("Get product updates", "needs a design")}
-            >
-              Get product updates
-            </Button>
           </div>
         ) : (
           <Link

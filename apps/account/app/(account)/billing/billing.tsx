@@ -24,7 +24,7 @@ import {
   TableRow,
   TextButton,
 } from "@linnium/ui";
-import { Check, ChevronRight, CreditCard, Download, Plus } from "lucide-react";
+import { Check, CreditCard, Download, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useBusiness } from "@/components/business-provider";
 import { Page } from "@/components/page";
@@ -215,7 +215,6 @@ const addOnNames = ({ addOns }: Subscription) =>
 
 function SubscriptionRow({ subscription }: { subscription: Subscription }) {
   const { dates } = useBusiness();
-  const todo = useTodo();
   const plan = planName(subscription.planId);
   return (
     <div>
@@ -261,12 +260,6 @@ function SubscriptionRow({ subscription }: { subscription: Subscription }) {
           <dd className="flex-1 text-text-secondary">
             {addOnNames(subscription)}
           </dd>
-          <dd>
-            <TextButton onClick={todo("Browse add-ons", "needs a design")}>
-              Browse add-ons
-              <ChevronRight aria-hidden />
-            </TextButton>
-          </dd>
         </div>
       </dl>
     </div>
@@ -275,7 +268,6 @@ function SubscriptionRow({ subscription }: { subscription: Subscription }) {
 
 function SubscriptionCard({ subscription }: { subscription: Subscription }) {
   const { can, dates } = useBusiness();
-  const todo = useTodo();
   const rows: [string, ReactNode][] = [
     [
       "Price",
@@ -311,12 +303,7 @@ function SubscriptionCard({ subscription }: { subscription: Subscription }) {
         ))}
         <div className="flex justify-between gap-3 px-3.5 py-2.5">
           <dt className="text-text-secondary">Add-ons</dt>
-          <dd className="flex gap-2 text-text-primary">
-            {addOnNames(subscription)}
-            <TextButton onClick={todo("Browse add-ons", "needs a design")}>
-              Browse
-            </TextButton>
-          </dd>
+          <dd className="text-text-primary">{addOnNames(subscription)}</dd>
         </div>
       </dl>
       {can("billing.manage") && (

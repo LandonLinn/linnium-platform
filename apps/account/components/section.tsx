@@ -17,7 +17,8 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { useDesktop } from "@/lib/use-desktop";
-import { useTodo } from "@/lib/todo";
+import { ExternalLink } from "@/components/external";
+import { links } from "@/lib/links";
 
 /**
  * A titled card. On desktop the title sits inside the card. On mobile it is a
@@ -272,7 +273,6 @@ export function Async<T>({
   errorBody?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
-  const todo = useTodo();
   const { data, error, isFetching, refetch } = query;
   if (data !== undefined) return children(data);
   if (!error) return <Loading label={`Loading ${label}`}>{loading}</Loading>;
@@ -290,13 +290,13 @@ export function Async<T>({
           >
             Try again
           </Button>
-          <Button
-            size="small"
-            variant="ghost"
-            onClick={todo("System status", "needs a link")}
-          >
-            System status
-          </Button>
+          {links.systemStatus && (
+            <Button asChild size="small" variant="ghost">
+              <ExternalLink href={links.systemStatus}>
+                System status
+              </ExternalLink>
+            </Button>
+          )}
         </>
       }
     >

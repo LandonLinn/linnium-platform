@@ -5,7 +5,7 @@ const cents = z.number().int();
 const date = z.iso.datetime();
 
 /** One row each in the "Roles and permissions" table, in the same order. */
-export const permissions = [
+export const rolePermissions = [
   "products.open",
   "billing.view",
   "billing.manage",
@@ -14,6 +14,13 @@ export const permissions = [
   "security.manage",
   "account.own",
 ] as const;
+export type RolePermission = (typeof rolePermissions)[number];
+
+/**
+ * `business.manage` is editing business details and locations. Only Owner and
+ * Admin have it, so it has no row and custom roles cannot get it.
+ */
+export const permissions = [...rolePermissions, "business.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 export const meSchema = z.object({

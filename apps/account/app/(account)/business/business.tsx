@@ -78,10 +78,8 @@ const missing = (value: string | null) =>
 function useEdit(what: string): ReactNode {
   const { can } = useBusiness();
   const todo = useTodo();
-  // The role table has no row for these. Owners and Billing can edit until
-  // Landon confirms who may.
   return (
-    can("billing.manage") && (
+    can("business.manage") && (
       <TextButton onClick={todo(`Edit ${what}`)}>
         Edit<span className="sr-only"> {what}</span>
       </TextButton>
