@@ -14,6 +14,7 @@ export {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogTitle,
   DialogTrigger,
   SheetContent,
 } from "./dialog";
@@ -21,6 +22,16 @@ export { Field, Input, Search, Textarea } from "./field";
 export { KeyValueList, KeyValueRow } from "./key-value";
 export { Logo, RepyxMark } from "./logo";
 export { Note } from "./note";
+export {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from "./popover";
 export { Select, type SelectOption } from "./select";
 export { StatTile } from "./stat-tile";
 export { EmptyState, ErrorState, Loading, Skeleton } from "./states";

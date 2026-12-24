@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./app-config": "./src/app-config.ts",
+    "./consent": "./src/consent.ts",
     "./deploy-guard": "./src/deploy-guard.ts",
     "./urls": "./src/urls.ts",
     "./eslint": "./eslint.mjs",
@@ -19,5 +20,8 @@
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "zod": "catalog:"
   }
 }

@@ -9,6 +9,8 @@ export type MockContext = {
   params: Record<string, string>;
   query: URLSearchParams;
   body: unknown;
+  /** From the `mock-scenario` cookie: a state to show on every screen. */
+  scenario: string | null;
 };
 
 /** Keys look like "GET /businesses/:businessId". */
@@ -94,6 +96,7 @@ export function createApiRoute({
           request.method === "GET"
             ? undefined
             : await request.json().catch(() => undefined),
+        scenario: request.cookies.get("mock-scenario")?.value ?? null,
       });
       return result instanceof Response
         ? result

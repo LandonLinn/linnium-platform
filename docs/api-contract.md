@@ -13,8 +13,9 @@ backend repo. Update it in the same PR as any screen that adds a call.
 - The backend enforces every permission. The frontends only hide what a role
   cannot use.
 - Staff roles come from `cognito:groups` in the token: Owner, Marketing,
-  Developer, Support. Account roles (`owner`, `admin`, `billing`, `member`) are
-  stored per business.
+  Developer, Support. Account roles are
+  stored per business: four built-in ones (owner, admin, billing, member) and
+  any custom roles. `/me` returns the role's name and its permissions.
 
 ## Answers
 
@@ -29,7 +30,33 @@ backend repo. Update it in the same PR as any screen that adds a call.
 
 | Method | Path | Request | Response | Who may call it |
 |---|---|---|---|---|
-| GET | `/me` | | `meSchema`: the person and their businesses, with a role in each | Any signed-in customer |
+| GET | `/me` | | `meSchema`: the person, the server's clock, and their businesses with a role name and permissions in each | Any signed-in customer |
+
+Every path below starts with `/businesses/:businessId`. Answer 404 when the
+person is not in that business.
+
+| Method | Path | Request | Response | Who may call it |
+|---|---|---|---|---|
+| GET | `/` | | `businessSchema` | Any role |
+| GET | `/locations` | | `locationsSchema` | Any role |
+| GET | `/products` | | `productsSchema` | Any role |
+| PATCH | `/products/emails` | `{ emailOnLaunch }` | the same | Any role, for themselves |
+| GET | `/billing` | | `billingSchema` | `billing.view` |
+| GET | `/invoices` | query `status`, `offset`, `limit` | `invoicesSchema`, newest first | `billing.view` |
+| GET | `/team` | | `teamSchema` | Any role |
+| GET | `/security` | | `securitySchema`. Other people's sessions and sign-ins only with `security.manage` | Any role |
+| PATCH | `/security/rules` | any part of `securityRulesSchema` | `securityRulesSchema` | `security.manage` |
+| GET | `/security/sign-ins.csv` | | CSV with a `content-disposition` file name | `security.manage` |
+| GET | `/activity` | query `q`, `area`, `person` (email, or `linnium`), `product`, `days`, `limit`, `cursor` | `activitySchema`, newest first | Any role. Members only get their own events |
+| GET | `/activity.csv` | same filters, no paging | CSV with a `content-disposition` file name | Same as `/activity` |
+| GET | `/notifications` | | `notificationsSchema`: account alerts for this person | Any role |
+| POST | `/notifications/read` | | `notificationsSchema`, all read | Any role |
+| GET | `/search` | query `q` | `searchSchema`, limited to what the role can see | Any role |
+
+The seven permissions are in `permissions` in
+`packages/api-client/src/account/schemas.ts`, in the order of the "Roles and
+permissions" table. Still to confirm: who may edit business details and
+locations. The screens use `billing.manage` for now.
 
 ## Staff endpoints
 

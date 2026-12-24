@@ -2,7 +2,7 @@
 
 import { X, type LucideIcon } from "lucide-react";
 import { Dialog as Radix } from "radix-ui";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { IconButton } from "./button";
 import { cn } from "./cn";
 import { toneBg, toneIcon, toneText } from "./tone";
@@ -10,6 +10,32 @@ import { toneBg, toneIcon, toneText } from "./tone";
 export const Dialog = Radix.Root;
 export const DialogTrigger = Radix.Trigger;
 export const DialogClose = Radix.Close;
+/** Only needed when a dialog has no DialogHeader. */
+export const DialogTitle = Radix.Title;
+
+/**
+ * Radix only returns focus to a DialogTrigger. This also covers dialogs opened
+ * from code, by remembering what had focus when the dialog opened.
+ */
+function useReturnFocus() {
+  const opener = useRef<Element | null>(null);
+  return {
+    onOpenAutoFocus: () => {
+      opener.current = document.activeElement;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      const element = opener.current;
+      if (
+        element instanceof HTMLElement &&
+        element !== document.body &&
+        element.isConnected
+      ) {
+        event.preventDefault();
+        element.focus();
+      }
+    },
+  };
+}
 
 const scrim = "fixed inset-0 z-50 animate-fade-in bg-scrim";
 
@@ -33,10 +59,12 @@ export function DialogContent({
   size?: keyof typeof widths;
   mobile?: "fullscreen" | "sheet";
 }) {
+  const returnFocus = useReturnFocus();
   return (
     <Radix.Portal>
       <Radix.Overlay className={scrim} />
       <Radix.Content
+        {...returnFocus}
         className={cn(
           "fixed z-50 flex flex-col overflow-hidden bg-surface-card focus:outline-none",
           mobile === "fullscreen"
@@ -170,10 +198,12 @@ export function SheetContent({
   children,
   ...props
 }: ComponentProps<typeof Radix.Content> & { side?: "bottom" | "right" }) {
+  const returnFocus = useReturnFocus();
   return (
     <Radix.Portal>
       <Radix.Overlay className={scrim} />
       <Radix.Content
+        {...returnFocus}
         className={cn(
           "fixed z-50 flex flex-col overflow-hidden bg-surface-card focus:outline-none",
           side === "bottom"

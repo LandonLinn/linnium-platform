@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
-/** Holds KeyValueRow items as a real description list. */
+/**
+ * Holds KeyValueRow items as a real description list. Set `--label-width` on it
+ * when the labels need less room.
+ */
 export function KeyValueList({
   className,
   children,
@@ -35,7 +38,7 @@ export function KeyValueRow({
       <dd className="flex min-w-0 flex-1 flex-col gap-0.5 lg:flex-row lg:gap-3">
         <span
           aria-hidden
-          className="shrink-0 text-text-secondary max-lg:text-caption lg:w-37.5"
+          className="shrink-0 text-text-secondary max-lg:text-caption lg:w-(--label-width,--spacing(37.5))"
         >
           {label}
         </span>
