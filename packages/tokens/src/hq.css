@@ -1,0 +1,18 @@
+/* internal.linnium.com: shared tokens plus the form control looks drawn in the
+   internal.linnium file. */
+@import "./theme.css";
+
+@theme static {
+  --color-field: var(--color-border-input);
+  --color-switch-on: var(--color-success);
+  --color-switch-off: var(--color-border-input);
+
+  --text-field: 13px;
+  --text-field--line-height: 1.5;
+  --spacing-field-y: 8px;
+  --spacing-check: 16px;
+  --spacing-switch-w: 32px;
+  --spacing-switch-h: 18px;
+  --spacing-switch-knob: 14px;
+  --spacing-switch-travel: 14px;
+}

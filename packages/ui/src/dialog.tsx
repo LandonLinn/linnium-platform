@@ -1,0 +1,191 @@
+"use client";
+
+import { X, type LucideIcon } from "lucide-react";
+import { Dialog as Radix } from "radix-ui";
+import type { ComponentProps, ReactNode } from "react";
+import { IconButton } from "./button";
+import { cn } from "./cn";
+import { toneBg, toneIcon, toneText } from "./tone";
+
+export const Dialog = Radix.Root;
+export const DialogTrigger = Radix.Trigger;
+export const DialogClose = Radix.Close;
+
+const scrim = "fixed inset-0 z-50 animate-fade-in bg-scrim";
+
+const widths = {
+  small: "md:w-120",
+  default: "md:w-140",
+  large: "md:w-160",
+};
+
+/**
+ * Centered on desktop. On phones, forms fill the screen and short confirms
+ * open as a bottom sheet. Focus is trapped and goes back to the trigger.
+ */
+export function DialogContent({
+  className,
+  size = "default",
+  mobile = "fullscreen",
+  children,
+  ...props
+}: ComponentProps<typeof Radix.Content> & {
+  size?: keyof typeof widths;
+  mobile?: "fullscreen" | "sheet";
+}) {
+  return (
+    <Radix.Portal>
+      <Radix.Overlay className={scrim} />
+      <Radix.Content
+        className={cn(
+          "fixed z-50 flex flex-col overflow-hidden bg-surface-card focus:outline-none",
+          mobile === "fullscreen"
+            ? "max-md:inset-0 max-md:animate-fade-in"
+            : "max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[90dvh] max-md:animate-sheet-up max-md:rounded-t-2xl",
+          "md:top-1/2 md:left-1/2 md:max-h-[calc(100dvh-64px)] md:max-w-[calc(100vw-64px)] md:-translate-x-1/2 md:-translate-y-1/2 md:animate-fade-in md:rounded-xl md:border md:border-border md:shadow-dialog",
+          widths[size],
+          className,
+        )}
+        {...props}
+      >
+        {mobile === "sheet" && <SheetHandle className="md:hidden" />}
+        {children}
+      </Radix.Content>
+    </Radix.Portal>
+  );
+}
+
+/**
+ * Tile color matches the stakes: error for removing or closing, warning for
+ * canceling, info or neutral otherwise.
+ */
+export function DialogHeader({
+  title,
+  description,
+  leading,
+  icon,
+  showClose = true,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  leading?: "neutral" | "warning" | "error" | "info";
+  icon?: LucideIcon;
+  showClose?: boolean;
+}) {
+  const status = leading && leading !== "neutral" ? leading : undefined;
+  const Icon = icon ?? toneIcon[status ?? "warning"];
+  return (
+    <div className="flex shrink-0 items-start gap-3.5 px-5 pt-5 pb-3">
+      {leading && (
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-full",
+            status ? [toneBg[status], toneText[status]] : "text-navy",
+          )}
+        >
+          <Icon aria-hidden className="size-5" />
+        </span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <Radix.Title className="text-section-title text-text-primary">
+          {title}
+        </Radix.Title>
+        {description && (
+          <Radix.Description className="text-body-small text-text-secondary">
+            {description}
+          </Radix.Description>
+        )}
+      </div>
+      {showClose && (
+        <Radix.Close asChild>
+          <IconButton label="Close">
+            <X aria-hidden />
+          </IconButton>
+        </Radix.Close>
+      )}
+    </div>
+  );
+}
+
+export function DialogBody({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 pt-0.5 pb-5",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/**
+ * Buttons go in as children, Cancel first. In a dialog that takes something
+ * away, Cancel is a secondary button and the action is a danger button.
+ */
+export function DialogFooter({
+  className,
+  hint,
+  children,
+}: {
+  className?: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2.5 border-t border-border bg-surface-subtle px-5 py-3 max-md:flex-col max-md:items-stretch",
+        className,
+      )}
+    >
+      {hint && (
+        <p className="min-w-0 flex-1 text-caption text-text-tertiary">{hint}</p>
+      )}
+      <div className="flex gap-2.5 max-md:flex-col-reverse md:ml-auto">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SheetHandle({ className }: { className?: string }) {
+  return (
+    <div
+      aria-hidden
+      className={cn("flex shrink-0 justify-center pt-2 pb-1.5", className)}
+    >
+      <div className="h-1 w-9 rounded-full bg-border-strong" />
+    </div>
+  );
+}
+
+/**
+ * Bottom: rises over a phone screen. Right: slides over a list on desktop.
+ * Use DialogHeader, DialogBody and DialogFooter inside.
+ */
+export function SheetContent({
+  className,
+  side = "bottom",
+  children,
+  ...props
+}: ComponentProps<typeof Radix.Content> & { side?: "bottom" | "right" }) {
+  return (
+    <Radix.Portal>
+      <Radix.Overlay className={scrim} />
+      <Radix.Content
+        className={cn(
+          "fixed z-50 flex flex-col overflow-hidden bg-surface-card focus:outline-none",
+          side === "bottom"
+            ? "inset-x-0 bottom-0 max-h-[90dvh] animate-sheet-up rounded-t-2xl"
+            : "inset-y-0 right-0 w-full max-w-130 animate-sheet-side border-l border-border shadow-dialog",
+          className,
+        )}
+        {...props}
+      >
+        {side === "bottom" && <SheetHandle />}
+        {children}
+      </Radix.Content>
+    </Radix.Portal>
+  );
+}

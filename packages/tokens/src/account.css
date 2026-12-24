@@ -1,0 +1,18 @@
+/* account.linnium.com: shared tokens plus the form control looks drawn in the
+   Account.Linnium file. */
+@import "./theme.css";
+
+@theme static {
+  --color-field: var(--color-border-strong);
+  --color-switch-on: var(--color-navy);
+  --color-switch-off: var(--color-border-strong);
+
+  --text-field: 14px;
+  --text-field--line-height: 1.55;
+  --spacing-field-y: 10px;
+  --spacing-check: 18px;
+  --spacing-switch-w: 36px;
+  --spacing-switch-h: 20px;
+  --spacing-switch-knob: 16px;
+  --spacing-switch-travel: 16px;
+}

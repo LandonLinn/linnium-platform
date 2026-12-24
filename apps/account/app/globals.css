@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@linnium/tokens/theme.css";
+@import "@linnium/tokens/account.css";
 
 /* Classes used inside the shared components. */
 @source "../../../packages/ui/src";

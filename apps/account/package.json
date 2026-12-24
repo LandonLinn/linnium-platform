@@ -17,6 +17,7 @@
     "@linnium/tokens": "workspace:*",
     "@linnium/ui": "workspace:*",
     "@sentry/nextjs": "catalog:",
+    "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

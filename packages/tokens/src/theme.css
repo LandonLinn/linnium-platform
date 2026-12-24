@@ -1,5 +1,234 @@
-/* Linnium tokens as Tailwind v4 @theme CSS (F-01). Colors, type and radius
-   arrive in Phase 1 from docs/design-handoff-internal.md section 5. */
-@theme {
+/* Linnium tokens as Tailwind v4 @theme CSS (F-01).
+   Colors, type, spacing and radius come from the Figma collections "Linnium HQ"
+   and "Linnium Account". Tailwind's own palette and type sizes are cleared, so
+   only these values exist. */
+@theme static {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  /* Brand */
+  --color-black: #0d0d0d;
+  --color-off-white: #f7f9fb;
+  --color-white: #ffffff;
+  --color-teal: #2fe6c8;
+  --color-cyan: #04b2d9;
+  --color-navy: #012840;
+  --color-navy-hover: #0a3a57;
+  --color-zoe: #def4f1;
+
+  /* Text */
+  --color-text-primary: #0d1b2a;
+  --color-text-secondary: #5b6670;
+  --color-text-tertiary: #636e7b;
+  --color-text-on-dark: #ffffff;
+  --color-text-on-dark-muted: #8b96a1;
+
+  /* Borders */
+  --color-border: #e3e8ec;
+  --color-border-strong: #cfd7de;
+  --color-border-input: #7d8796;
+
+  /* Surfaces */
+  --color-surface-page: #f7f9fb;
+  --color-surface-card: #ffffff;
+  --color-surface-subtle: #f1f4f7;
+  --color-surface-hover: #eef2f5;
+  --color-scrim: rgb(13 13 13 / 0.5);
+
+  /* Dark nav (account sidebar and HQ rail) */
+  --color-nav-bg: #0d0d0d;
+  --color-nav-raised: #1c2024;
+  --color-nav-border: #2b3137;
+  --color-sidebar-active: #14171a; /* account */
+  --color-rail-active: #24292e; /* HQ */
+
+  /* Status */
+  --color-success: #0f7b63;
+  --color-success-bg: #e3f5f0;
+  --color-warning: #a15c07;
+  --color-warning-bg: #fdf1de;
+  --color-error: #c23b3b;
+  --color-error-bg: #fcebeb;
+  --color-info: #0a6e8a;
+  --color-info-bg: #e2f4f9;
+
+  /* Product marks */
+  --color-repyx-blue: #1f5fa8;
+  --color-repyx-ink: #0f1a2b;
+
+  /* HQ workspace accents */
+  --color-ws-sales: #1f5fa8;
+  --color-ws-marketing: #a94d1b;
+  --color-ws-hr: #6a48a8;
+  --color-ws-support: #0b8a75;
+
+  /* Focus */
+  --color-focus: #0b8a75; /* light surfaces */
+  --color-focus-dark: #2fe6c8; /* dark nav and sign-in */
+
+  /* Sign-in screens: the Linnium Site palette ("Linnium Colors") */
+  --color-site-black: #0d0d0d;
+  --color-site-surface: #14171a;
+  --color-site-raised: #1c2024;
+  --color-site-border: #2b3137;
+  --color-site-muted: #8b96a1;
+  --color-site-off-white: #f7f9fb;
+  --color-site-off-white-hover: #e9eef2;
+  --color-site-off-white-pressed: #dce3e9;
+  --color-site-line: #d5dde4;
+  --color-site-slate: #5b6670;
+  --color-site-teal: #2fe6c8;
+  --color-site-teal-hover: #29d1b5;
+  --color-site-teal-pressed: #22bba2;
+  --color-site-teal-medium: #2c685a;
+  --color-site-teal-darkest: #161d1b;
+  --color-site-error: #f87171;
+
+  /* Spacing (4 px scale) */
   --spacing: 4px;
+
+  /* Radius */
+  --radius-xs: 4px; /* checkbox and skeleton */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px; /* top of mobile sheets */
+
+  /* Shadows: only layers that float have one */
+  --shadow-tooltip: 0 6px 16px rgb(0 0 0 / 0.18);
+  --shadow-popover: 0 10px 28px rgb(5 15 26 / 0.14);
+  --shadow-dialog: 0 24px 56px rgb(5 15 26 / 0.22);
+
+  /* Fonts (set by next/font variables) */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-instrument-serif); /* sign-in screens only */
+
+  /* Type scale: Figma HQ/* and Account/* text styles */
+  --text-page-title: 24px;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--letter-spacing: -0.01em;
+  --text-page-title--font-weight: 600;
+  --text-section-title: 18px;
+  --text-section-title--line-height: 1.3;
+  --text-section-title--letter-spacing: -0.005em;
+  --text-section-title--font-weight: 600;
+  --text-card-title: 15px;
+  --text-card-title--line-height: 1.4;
+  --text-card-title--font-weight: 500;
+  --text-body: 14px;
+  --text-body--line-height: 1.55;
+  --text-body-small: 13px;
+  --text-body-small--line-height: 1.5;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  --text-number-large: 28px;
+  --text-number-large--line-height: 1.15;
+  --text-number-large--letter-spacing: -0.01em;
+  --text-number-large--font-weight: 600;
+  --text-number: 20px;
+  --text-number--line-height: 1.2;
+  --text-number--letter-spacing: -0.005em;
+  --text-number--font-weight: 500;
+  --text-label: 12px;
+  --text-label--line-height: 1.3;
+  --text-label--font-weight: 500;
+  --text-mono: 13px;
+  --text-mono--line-height: 1.4;
+  --text-button: 14px;
+  --text-button--line-height: 1;
+  --text-button--font-weight: 500;
+  --text-button-small: 13px;
+  --text-button-small--line-height: 1;
+  --text-button-small--font-weight: 500;
+  --text-nav: 14px;
+  --text-nav--line-height: 1;
+  --text-nav--font-weight: 500;
+  --text-rail-label: 11px; /* HQ only */
+  --text-rail-label--line-height: 1.2;
+  --text-rail-label--font-weight: 500;
+  --text-initials: 10px; /* small avatar */
+  --text-initials--line-height: 1.4;
+
+  /* Motion: popups fade in 120 to 150 ms (HQ board 72:5) */
+  --animate-fade-in: fade-in 140ms ease-out;
+  --animate-sheet-up: sheet-up 200ms ease-out;
+  --animate-sheet-side: sheet-side 200ms ease-out;
+  --animate-shimmer: shimmer 1.2s linear infinite;
+  /* Loading placeholders only show once loading passes 300 ms. */
+  --animate-late: fade-in 1ms 300ms both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes sheet-side {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--color-surface-page);
+    color: var(--color-text-primary);
+    font-size: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  /* Every interactive element gets the same visible focus ring. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring, var(--color-focus));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Put on dark areas (sidebar, rail, sign-in) so focus rings turn Tech Teal. */
+@utility on-dark {
+  --focus-ring: var(--color-focus-dark);
+}
+
+/* Fields draw focus over their own border instead of around it. */
+@utility field-focus {
+  outline-offset: -2px;
 }
