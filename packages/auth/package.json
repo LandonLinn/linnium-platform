@@ -4,15 +4,29 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    "./roles": "./src/roles.ts",
+    "./server": "./src/server.ts"
   },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc"
   },
   "devDependencies": {
-    "@linnium/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "eslint": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "catalog:",
+    "@linnium/config": "workspace:*",
+    "aws-jwt-verify": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "next": "catalog:"
   }
 }

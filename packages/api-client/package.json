@@ -4,15 +4,32 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    "./account": "./src/account/index.ts",
+    "./internal": "./src/internal/index.ts",
+    "./account/mock": "./src/account/mock.ts",
+    "./internal/mock": "./src/internal/mock.ts",
+    "./client": "./src/client.ts",
+    "./server": "./src/server.ts"
   },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc"
   },
   "devDependencies": {
-    "@linnium/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "eslint": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "@linnium/auth": "workspace:*",
+    "@linnium/config": "workspace:*",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "next": "catalog:"
   }
 }

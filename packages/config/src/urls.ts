@@ -5,6 +5,8 @@ export const urls = {
   account: process.env.NEXT_PUBLIC_ACCOUNT_URL ?? "",
   internal: process.env.NEXT_PUBLIC_INTERNAL_URL ?? "",
   repyxApp: process.env.NEXT_PUBLIC_REPYX_APP_URL ?? "",
-  /** Set in account only. */
   help: process.env.NEXT_PUBLIC_HELP_URL ?? "",
 } as const;
+
+/** A page on linnium.com. */
+export const siteUrl = (path: `/${string}`) => `${urls.site}${path}`;

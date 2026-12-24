@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./sign-in": "./src/sign-in.tsx",
     "./gallery": "./src/gallery.tsx"
   },
   "scripts": {
@@ -12,15 +13,17 @@
     "typecheck": "tsc"
   },
   "devDependencies": {
-    "@linnium/config": "workspace:*",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
+    "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:"
   },
   "dependencies": {
+    "@linnium/config": "workspace:*",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
@@ -28,6 +31,7 @@
     "tailwind-merge": "catalog:"
   },
   "peerDependencies": {
+    "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   }
