@@ -197,14 +197,51 @@ Measured from the Sales overview frame:
 
 Read exact values from Figma for anything not listed. The HQ file has spacing and radius variables (section 5).
 
-## 3. Roles
+## 3. Staff roles and permissions (decided Dec 24, 2026)
 
-Staff roles are Cognito groups: Owner, Marketing, Developer, Support (LA-05). Rules visible in the designs:
-- Support is the first role with edit access to client records (LA-13)
-- A role without billing access sees the "no access" state on a client's Billing tab
-- Workspaces only show for roles that can open them
+Staff roles are Cognito groups: Owner, Support, Marketing, Developer (LA-05). The table on the Team and roles screen ([`44:363`](https://www.figma.com/design/cUs946nXmyauInNGK8ZTHO/internal.linnium?node-id=44-363)) is the starting point. Where this section and that Figma table differ, this section wins. It removes billing and Log in as from Developer and adds the rows the table was missing.
 
-Ask Landon for the full role table before Phase 5 if a screen leaves a case unclear, and record it in `docs/api-contract.md`.
+| Action | Owner | Support | Marketing | Developer |
+|---|---|---|---|---|
+| See client records | Yes | Yes | Yes | Yes |
+| See client billing and invoices | Yes | Yes | No | No |
+| Refund or credit a client | Yes, any amount | Up to one invoice's total. More than that goes to an Owner for approval | No | No |
+| Change a client's plan | Yes | Yes | No | No |
+| Pause or cancel a subscription | Yes | Yes | No | No |
+| Log in as a client (read-only) | Yes | Yes | No | No |
+| Allow edits during Log in as | Yes | No | No | No |
+| Send a password reset email | Yes | Yes | No | No |
+| Preview as member | Yes | Yes | No | No |
+| Add an internal note | Yes | Yes | Yes | Yes |
+| Reply to clients in the Inbox | Yes | Yes | No | No |
+| Send announcements | Yes | Yes | Yes | No |
+| Build agents in their team space | Yes | Yes | Yes | Yes |
+| Publish agents to everyone | Yes | No | No | No |
+| Connect integrations | Yes | No | No | Yes |
+| Change billing rules | Yes | No | No | No |
+| Invite staff and change roles | Yes | No | No | No |
+| See the staff audit log | Yes | No | No | No |
+
+Workspaces and Settings by role:
+- Owner: every workspace and every Settings page
+- Support: Support workspace
+- Marketing: Marketing workspace
+- Developer: no workspace for now; Settings > Integrations only
+- Sales and HR workspaces: Owner only until those roles exist
+- Settings > Company, Billing rules, Team and roles, Security and audit: Owner only
+
+Rules from the Security and audit screen ([`45:437`](https://www.figma.com/design/cUs946nXmyauInNGK8ZTHO/internal.linnium?node-id=45-437)), all enforced by the backend:
+- Two-step sign-in is required for all staff. Sessions last 12 hours. A sign-in from a new device emails the Owner
+- Log in as is read-only unless an Owner allows edits for that session. A reason is required every time, the session ends after 30 minutes, and the client sees it on their Activity page
+- Every staff action goes to the staff audit log, kept 2 years
+
+Refund approval: when Support asks for more than one invoice's total, the request goes to the Owner (a notification plus an item on the client record). The refund only happens after an Owner approves it. Show the pending request on the client's Billing tab.
+
+How to build it:
+- Do not check role names in components. The session endpoint returns a list of permission keys (for example `clients.read`, `clients.billing.read`, `clients.refund`, `clients.refund.unlimited`, `clients.plan.change`, `clients.subscription.pause`, `clients.impersonate`, `clients.impersonate.edit`, `clients.password_reset`, `clients.preview_member`, `notes.write`, `inbox.reply`, `announcements.send`, `agents.build`, `agents.publish`, `integrations.manage`, `billing_rules.manage`, `staff.manage`, `audit.read`). `packages/auth` exposes `can(permission)`
+- Mock mode maps each role to the keys in the table above, in one file. Put the same mapping in `docs/api-contract.md` so the backend uses it too
+- Hide actions a role cannot use. Where Figma has a "no access" state (Billing tab for Marketing, `61:2396`), show it instead of hiding the tab
+- The backend checks every one of these again. The frontend check is only for display
 
 ## 4. Components
 
@@ -358,4 +395,6 @@ Display these from `packages/config/src/app-config.ts`. The backend owns the rea
 - Staff SSO: Google Workspace (decided Dec 23, 2026). Still to do: set it up as a federated provider in Cognito
 - Sales pipeline drag and drop: approve a library, or ship the keyboard "Move to stage" menu only
 - How mobile emergency alerts reach the phone (web push from an installed web app, email or text), and that phones need the Client VPN to reach internal.linnium.com
-- Full staff role table if a screen leaves a case unclear
+
+Resolved Dec 24, 2026:
+- Staff role permissions: section 3

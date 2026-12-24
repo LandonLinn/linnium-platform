@@ -212,4 +212,10 @@ Resolved Dec 23, 2026:
 - Plan names: Repyx site lineup (Free, Base, Pro, Scale), per location
 - Trial length placeholder: 14 days
 - Cookie consent: linnium-site writes a `linnium_consent` cookie on `.linnium.com` (see CLAUDE.md "Consent"). Needed before Phase 3
-- Full permission table per role, if the screens leave a case unclear
+
+Decided Dec 24, 2026 (details in `docs/open-items.md`):
+- Permission table per role: as drawn on the Team page. Admins cannot change plans or payment methods. Owner and Admin can edit business details and locations
+- Staff per plan: not decided, so no screen mentions it
+- Yearly billing: a discount is possible, free months are not
+- Security defaults: signed in for 30 days, signed out after 30 minutes of inactivity, both can be changed
+- Buttons to pages with no design or address are hidden until those exist
